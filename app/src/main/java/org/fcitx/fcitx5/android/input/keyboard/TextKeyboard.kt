@@ -202,6 +202,19 @@ class TextKeyboard(
         super.onPopupAction(newAction)
     }
 
+    /**
+     * Eric输入法：句首自动大写。由 [KeyboardWindow] 根据光标前的文字决定，
+     * 只在「无 / 单次大写」之间切换，不打断用户手动开启的大写锁定。
+     */
+    fun ericSetAutoCaps(on: Boolean) {
+        if (capsState == CapsState.Lock) return
+        val target = if (on) CapsState.Once else CapsState.None
+        if (target == capsState) return
+        capsState = target
+        updateCapsButtonIcon()
+        updateAlphabetKeys()
+    }
+
     private fun switchCapsState(lock: Boolean = false) {
         capsState =
             if (lock) {

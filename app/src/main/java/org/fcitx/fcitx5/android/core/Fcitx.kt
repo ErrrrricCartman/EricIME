@@ -17,6 +17,7 @@ import org.fcitx.fcitx5.android.FcitxApplication
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.data.DataManager
 import org.fcitx.fcitx5.android.data.clipboard.ClipboardManager
+import org.fcitx.fcitx5.android.data.eric.EricRime
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.utils.ImmutableGraph
 import org.fcitx.fcitx5.android.utils.Locales
@@ -24,6 +25,12 @@ import org.fcitx.fcitx5.android.utils.appContext
 import org.fcitx.fcitx5.android.utils.toast
 import timber.log.Timber
 import java.util.concurrent.CopyOnWriteArrayList
+
+/** Eric输入法：Rime 插件注册的输入法名 */
+private const val ERIC_RIME_IME = "rime"
+
+/** Eric输入法：是否已经把 Rime 设为默认输入法 */
+private const val ERIC_DEFAULT_IME_DONE = "default_ime_done"
 
 /**
  * Do not use this class directly, accessing fcitx via daemon instead
@@ -423,6 +430,8 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
     private val dispatcher = FcitxDispatcher(object : FcitxDispatcher.FcitxController {
         override fun nativeStartup() {
             DataManager.sync()
+            // Eric输入法：Rime 启动前，确保用户目录里有 custom_phrase.txt（雾凇默认短语 + 自定义词语）
+            EricRime.ensureUserCustomPhrase()
             val locale = Locales.fcitxLocale
             val dataDir = DataManager.dataDir.absolutePath
             val plugins = DataManager.getLoadedPlugins()
@@ -499,6 +508,24 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
 
     private var firstRun by AppPrefs.getInstance().internal.firstRun
 
+    /**
+     * Eric输入法：Rime 插件可用后，把「英文 + Rime」设为启用的输入法并切到 Rime。
+     * 只做一次（记在 SharedPreferences），之后用户在设置里怎么调整都尊重用户。
+     * 不放在 onFirstRun 里，是因为用户可能先装主程序、后装 Rime 插件。
+     * 和 [handleFirstRunReadyEvent] 一样运行在 fcitx 线程，可以直接调用 native 方法。
+     */
+    private fun handleEricDefaultImeReadyEvent(event: FcitxEvent<*>) {
+        if (event !is FcitxEvent.ReadyEvent) return
+        val prefs = appContext.getSharedPreferences("eric_rime", Context.MODE_PRIVATE)
+        if (prefs.getBoolean(ERIC_DEFAULT_IME_DONE, false)) return
+        val available = availableInputMethods() ?: return
+        if (available.none { it.uniqueName == ERIC_RIME_IME }) return
+        Timber.i("Eric: enable rime as default input method")
+        setEnabledInputMethods(arrayOf("keyboard-us", ERIC_RIME_IME))
+        setInputMethod(ERIC_RIME_IME)
+        prefs.edit().putBoolean(ERIC_DEFAULT_IME_DONE, true).apply()
+    }
+
     private fun handleFirstRunReadyEvent(event: FcitxEvent<*>) {
         if (event is FcitxEvent.ReadyEvent && firstRun) {
             firstRun = false
@@ -537,6 +564,8 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
         if (firstRun) {
             registerFcitxEventHandler(::handleFirstRunReadyEvent)
         }
+        // 放在 handleFcitxEvent 之前，切换输入法发生在 ON_READY 之前，界面拿到的就是 Rime
+        registerFcitxEventHandler(::handleEricDefaultImeReadyEvent)
         registerFcitxEventHandler(::handleFcitxEvent)
         lifecycleRegistry.postEvent(FcitxLifecycle.Event.ON_START)
         ClipboardManager.addOnUpdateListener(onClipboardUpdate)

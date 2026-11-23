@@ -30,6 +30,8 @@ import org.fcitx.fcitx5.android.ui.main.settings.behavior.CandidatesSettingsFrag
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.ClipboardSettingsFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.KeyboardSettingsFragment
 import org.fcitx.fcitx5.android.ui.main.settings.behavior.SymbolSettingsFragment
+import org.fcitx.fcitx5.android.ui.main.settings.eric.CustomWordsFragment
+import org.fcitx.fcitx5.android.ui.main.settings.eric.FuzzyPinyinFragment
 import org.fcitx.fcitx5.android.ui.main.settings.global.GlobalConfigFragment
 import org.fcitx.fcitx5.android.ui.main.settings.im.InputMethodConfigFragment
 import org.fcitx.fcitx5.android.ui.main.settings.im.InputMethodListFragment
@@ -180,6 +182,14 @@ sealed class SettingsRoute : Parcelable {
     @Serializable
     data object PinyinCustomPhrase : SettingsRoute()
 
+    /* ========== Eric输入法 ========== */
+
+    @Serializable
+    data object EricFuzzyPinyin : SettingsRoute()
+
+    @Serializable
+    data object EricCustomWords : SettingsRoute()
+
     companion object {
         fun createGraph(controller: NavController) = controller.createGraph(Index) {
             val ctx = controller.context
@@ -254,6 +264,15 @@ sealed class SettingsRoute : Parcelable {
                 label = ctx.getString(R.string.table_im)
             }
             fragment<PinyinCustomPhraseFragment, PinyinCustomPhrase>()
+
+            /* ========== Eric输入法 ========== */
+
+            fragment<FuzzyPinyinFragment, EricFuzzyPinyin> {
+                label = ctx.getString(R.string.eric_fuzzy_pinyin)
+            }
+            fragment<CustomWordsFragment, EricCustomWords> {
+                label = ctx.getString(R.string.eric_custom_words)
+            }
         }
     }
 }

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Eric输入法 自研功能的界面文字。自用，只提供中文。 -->
+<resources>
+    <string name="eric_settings_category">Eric输入法</string>
+
+    <string name="eric_fuzzy_pinyin">模糊音</string>
+    <string name="eric_fuzzy_pinyin_summary">前后鼻音、平翘舌等，每对单独开关</string>
+    <string name="eric_fuzzy_category">开启后两种读音都能打出对方的字，离开本页后自动重新部署</string>
+    <string name="eric_fuzzy_example">例：%1$s 互通</string>
+
+    <string name="eric_custom_words">自定义词语</string>
+    <string name="eric_custom_words_summary">添加常用词，输入对应编码时排在最前面</string>
+    <string name="eric_word_text">词语</string>
+    <string name="eric_word_code">编码</string>
+    <string name="eric_word_code_hint">一般填全拼，如 zhangsan；也可以用简写，如 zs</string>
+    <string name="eric_word_weight">权重（可不填）</string>
+    <string name="eric_word_weight_hint">同一编码有多个词时，数字越大越靠前</string>
+    <string name="eric_import_words">从 txt 导入</string>
+    <string name="eric_export_words">导出为 txt</string>
+    <string name="eric_import_done">已导入 %1$d 个词语，离开本页后生效</string>
+    <string name="eric_import_failed">导入失败，请检查文件格式：词语、Tab、编码</string>
+    <string name="eric_export_done">已导出</string>
+    <string name="eric_export_failed">导出失败</string>
+
+    <string name="eric_deploying">正在重新部署 Rime，稍等片刻后生效</string>
+</resources>

@@ -66,6 +66,23 @@ class MainFragment : PaddingPreferenceFragment() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext()).apply {
+            // Eric输入法的自研设置放在最上面，日常最常用
+            addCategory(R.string.eric_settings_category) {
+                addPreference(
+                    R.string.eric_fuzzy_pinyin,
+                    R.string.eric_fuzzy_pinyin_summary,
+                    R.drawable.ic_baseline_language_24
+                ) {
+                    navigateWithAnim(SettingsRoute.EricFuzzyPinyin)
+                }
+                addPreference(
+                    R.string.eric_custom_words,
+                    R.string.eric_custom_words_summary,
+                    R.drawable.ic_baseline_edit_24
+                ) {
+                    navigateWithAnim(SettingsRoute.EricCustomWords)
+                }
+            }
             addCategory("Fcitx") {
                 addDestinationPreference(
                     R.string.global_options,

@@ -39,21 +39,30 @@ set(RIME_TARGET $<LINK_LIBRARY:WHOLE_ARCHIVE,Rime_static>)
 set(RIME_DATA_DIR "${CMAKE_INSTALL_DATADIR}/rime-data")
 add_subdirectory(fcitx5-rime)
 
+# Eric输入法：默认方案改为雾凇拼音（rime-ice 子模块），不再打包朙月拼音和笔画
 install(FILES
         "default.yaml"
         "rime-essay/essay.txt"
         "rime-prelude/key_bindings.yaml"
         "rime-prelude/punctuation.yaml"
         "rime-prelude/symbols.yaml"
-        "rime-luna-pinyin/luna_pinyin_fluency.schema.yaml"
-        "rime-luna-pinyin/luna_pinyin_simp.schema.yaml"
-        "rime-luna-pinyin/luna_pinyin_tw.schema.yaml"
-        "rime-luna-pinyin/luna_pinyin.dict.yaml"
-        "rime-luna-pinyin/luna_pinyin.schema.yaml"
-        "rime-luna-pinyin/luna_quanpin.schema.yaml"
-        "rime-luna-pinyin/pinyin.yaml"
-        "rime-stroke/stroke.dict.yaml"
-        "rime-stroke/stroke.schema.yaml"
+        "rime-ice/rime_ice.schema.yaml"
+        "rime-ice/rime_ice.dict.yaml"
+        "rime-ice/melt_eng.schema.yaml"
+        "rime-ice/melt_eng.dict.yaml"
+        "rime-ice/radical_pinyin.schema.yaml"
+        "rime-ice/radical_pinyin.dict.yaml"
+        "rime-ice/symbols_v.yaml"
+        "rime-ice/symbols_caps_v.yaml"
+        "rime-ice/custom_phrase.txt"
+        DESTINATION "${FCITX_INSTALL_DATADIR}/rime-data"
+        COMPONENT prebuilt-assets
+        )
+install(DIRECTORY
+        "rime-ice/cn_dicts"
+        "rime-ice/en_dicts"
+        "rime-ice/lua"
+        "rime-ice/opencc"
         DESTINATION "${FCITX_INSTALL_DATADIR}/rime-data"
         COMPONENT prebuilt-assets
         )

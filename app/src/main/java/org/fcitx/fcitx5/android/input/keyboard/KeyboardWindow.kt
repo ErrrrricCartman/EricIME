@@ -4,7 +4,9 @@
  */
 package org.fcitx.fcitx5.android.input.keyboard
 
+import android.os.SystemClock
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -13,6 +15,7 @@ import androidx.core.content.ContextCompat
 import androidx.transition.Slide
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.CapabilityFlags
+import org.fcitx.fcitx5.android.core.FcitxKeyMapping
 import org.fcitx.fcitx5.android.core.InputMethodEntry
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
@@ -45,7 +48,10 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     private val bar: KawaiiBarComponent by manager.must()
     private val returnKeyDrawable: ReturnKeyDrawableComponent by manager.must()
 
-    companion object : EssentialWindow.Key
+    companion object : EssentialWindow.Key {
+        private const val ERIC_ENGLISH_IME = "keyboard-us"
+        private const val ERIC_DOUBLE_SPACE_MS = 500L
+    }
 
     override val key: EssentialWindow.Key
         get() = KeyboardWindow
@@ -79,9 +85,71 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     private val keyActionListener = KeyActionListener { it, source ->
         if (it is KeyAction.LayoutSwitchAction) {
             switchLayout(it.act)
+        } else if (it is KeyAction.SymAction && it.sym.sym == FcitxKeyMapping.FcitxKey_space &&
+            ericHandleDoubleSpace()
+        ) {
+            // 已替换成「. 」，这次空格不再交给 fcitx
         } else {
             commonKeyActionListener.listener.onKeyAction(it, source)
         }
+    }
+
+    /* ========== Eric输入法：英文句首大写、双击空格出句号 ========== */
+
+    private var ericLastSpaceTime = 0L
+
+    private fun ericIsEnglish(): Boolean =
+        fcitx.runImmediately { inputMethodEntryCached }.uniqueName == ERIC_ENGLISH_IME
+
+    /** 只在普通文本框里生效；密码、邮箱、网址等输入框保持原样 */
+    private fun ericIsPlainTextEditor(): Boolean {
+        val type = service.currentInputEditorInfo?.inputType ?: return false
+        if (type and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return false
+        return when (type and InputType.TYPE_MASK_VARIATION) {
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_TEXT_VARIATION_FILTER -> false
+            else -> true
+        }
+    }
+
+    private fun ericUpdateAutoCaps() {
+        val keyboard = currentKeyboard as? TextKeyboard ?: return
+        if (!ericIsEnglish() || !ericIsPlainTextEditor()) return
+        val before = service.currentInputConnection?.getTextBeforeCursor(64, 0) ?: return
+        val caps = before.isEmpty() ||
+                TextUtils.getCapsMode(before, before.length, TextUtils.CAP_MODE_SENTENCES) != 0
+        keyboard.ericSetAutoCaps(caps)
+    }
+
+    /**
+     * 英文模式下 0.5 秒内连按两次空格，且光标前是「字母或数字 + 空格」时，换成「. 」。
+     * @return true 表示已经处理，不要再把这次空格交给 fcitx
+     */
+    private fun ericHandleDoubleSpace(): Boolean {
+        if (!ericIsEnglish() || !ericIsPlainTextEditor()) return false
+        val now = SystemClock.uptimeMillis()
+        val last = ericLastSpaceTime
+        ericLastSpaceTime = now
+        if (now - last > ERIC_DOUBLE_SPACE_MS) return false
+        val ic = service.currentInputConnection ?: return false
+        val before = ic.getTextBeforeCursor(2, 0) ?: return false
+        if (before.length != 2 || before[1] != ' ' || !before[0].isLetterOrDigit()) return false
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(1, 0)
+        ic.commitText(". ", 1)
+        ic.endBatchEdit()
+        // 避免第三次空格再次触发
+        ericLastSpaceTime = 0L
+        return true
+    }
+
+    override fun onSelectionUpdate(start: Int, end: Int) {
+        if (start == end) ericUpdateAutoCaps()
     }
 
     private val popupActionListener: PopupActionListener by lazy {
@@ -149,6 +217,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
 
     override fun onImeUpdate(ime: InputMethodEntry) {
         currentKeyboard?.onInputMethodUpdate(ime)
+        ericUpdateAutoCaps()
     }
 
     override fun onPunctuationUpdate(mapping: Map<String, String>) {
@@ -166,6 +235,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
             it.onAttach()
         }
         notifyBarLayoutChanged()
+        ericUpdateAutoCaps()
     }
 
     override fun onDetached() {

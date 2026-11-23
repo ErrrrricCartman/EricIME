@@ -46,6 +46,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.launch
 import org.fcitx.fcitx5.android.R
+import org.fcitx.fcitx5.android.core.CapabilityFlag
 import org.fcitx.fcitx5.android.core.CapabilityFlags
 import org.fcitx.fcitx5.android.core.FcitxAPI
 import org.fcitx.fcitx5.android.core.FcitxEvent
@@ -737,6 +738,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         inputDeviceMgr.notifyOnStartInput(attribute)
         Timber.d("onStartInput: initialSel=${selection.current}, restarting=$restarting")
         val isNullType = attribute.isTypeNull()
+        val isPasswordField = flags.has(CapabilityFlag.Password) ||
+                (attribute.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
+                        attribute.inputType and InputType.TYPE_MASK_VARIATION == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) ||
+                (attribute.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER &&
+                        attribute.inputType and InputType.TYPE_MASK_VARIATION == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
         // wait until InputContext created/activated
         postFcitxJob {
             if (restarting) {
@@ -751,6 +757,30 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             // for hardware keyboard, focus to allow switching input methods before onStartInputView
             if (!isNullType) {
                 focus(true)
+            }
+            ericGuardPasswordField(isPasswordField)
+        }
+    }
+
+    /**
+     * Eric输入法：密码框保护。
+     * 进入密码框时记下当前输入法并切到英文键盘，中文引擎（Rime）完全接触不到密码，也就不会学习；
+     * 离开密码框后，如果用户没有手动换过输入法，再切回原来的输入法。
+     */
+    private var ericImeBeforePassword: String? = null
+
+    private suspend fun FcitxAPI.ericGuardPasswordField(isPassword: Boolean) {
+        if (isPassword) {
+            val current = currentIme().uniqueName
+            if (current != ERIC_PASSWORD_IME) {
+                ericImeBeforePassword = current
+                activateIme(ERIC_PASSWORD_IME)
+            }
+        } else {
+            val saved = ericImeBeforePassword ?: return
+            ericImeBeforePassword = null
+            if (currentIme().uniqueName == ERIC_PASSWORD_IME) {
+                activateIme(saved)
             }
         }
     }
@@ -1119,5 +1149,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     companion object {
         const val DefaultHighlightColor = 0x008577  // material_deep_teal_500
         const val DeleteSurroundingFlag = "org.fcitx.fcitx5.android.DELETE_SURROUNDING"
+
+        /** Eric输入法：密码框里使用的输入法（fcitx 内置英文键盘） */
+        const val ERIC_PASSWORD_IME = "keyboard-us"
     }
 }
