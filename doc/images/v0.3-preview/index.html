@@ -1,0 +1,169 @@
+<title>Eric输入法 v0.3 界面预览</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+  /* Layout: 说明在上、截图按场景分组的网格；截图本身就是主角，页面只做安静的衬底 */
+  :root {
+    --bg: #eef1f5;
+    --surface: #ffffff;
+    --fg: #1f2329;
+    --muted: #5d6573;
+    --line: #d6dbe3;
+    --accent: #3d7bf7;
+    --font: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17181c; --surface: #222328; --fg: #e8e9ed; --muted: #a1a5ae; --line: #33353c; --accent: #6b9bff;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #17181c; --surface: #222328; --fg: #e8e9ed; --muted: #a1a5ae; --line: #33353c; --accent: #6b9bff;
+    color-scheme: dark;
+  }
+  body {
+    background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.65;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 32px 56px;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; display: grid; gap: 40px; }
+  header { display: grid; gap: 10px; max-width: 70ch; }
+  h1 { font-size: 28px; line-height: 1.25; margin: 0; text-wrap: balance; font-weight: 700; }
+  h2 { font-size: 18px; margin: 0; font-weight: 700; text-wrap: balance; }
+  p { margin: 0; color: var(--muted); }
+  .tag { font-size: 12px; letter-spacing: .06em; color: var(--accent); font-weight: 500; }
+  .changes { display: grid; gap: 6px; margin: 0; padding-left: 1.2em; color: var(--fg); max-width: 75ch; }
+  .changes li::marker { color: var(--accent); }
+  section { display: grid; gap: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px; }
+  figure { margin: 0; display: grid; gap: 8px; align-content: start; }
+  figure img {
+    width: 100%; max-width: 100%; aspect-ratio: 720 / 707; object-fit: cover; display: block;
+    border-radius: 14px; border: 1px solid var(--line); background: var(--surface);
+  }
+  .grid.tall { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .grid.tall figure img { aspect-ratio: 9 / 20; }
+  .round { border-top: 1px solid var(--line); padding-top: 28px; }
+  figcaption { font-size: 13px; color: var(--muted); }
+  figcaption b { color: var(--fg); font-weight: 500; margin-right: 6px; }
+  .ask {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px 20px; display: grid; gap: 8px; max-width: 75ch;
+  }
+  .ask ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <span class="tag">模拟器真实截图 · 还没打包</span>
+    <h1>Eric输入法 v0.3 界面预览</h1>
+    <p>下面全是装在模拟器上的当前构建截的图，不是效果图。第一轮（键盘和表情面板）你已经确认；第二轮是剪贴板、功能菜单、设置页和 v0.3 新加的效率工具，确认后我就打包 v0.3 并写测试用例。</p>
+  </header>
+
+  <section>
+    <span class="tag">第二轮 · 待确认</span>
+    <h2>剪贴板和功能菜单</h2>
+    <ul class="changes">
+      <li>剪贴板卡片改成圆角 10dp，每条下面显示时间（刚刚 / N 分钟前 / 昨天 / 几月几日），置顶的条目右下角有蓝色图钉</li>
+      <li>没置顶的条目默认 7 天后自动清理，可以在设置里改成 1 / 3 / 30 天或不清理</li>
+      <li>功能菜单（点左上角 logo）的图标底改成白色圆角方块</li>
+    </ul>
+    <div class="grid">
+      <figure><img src="r2_clipboard.jpg" alt="剪贴板面板"><figcaption><b>剪贴板</b>第一条是置顶的</figcaption></figure>
+      <figure><img src="r2_clip_menu.jpg" alt="长按剪贴板条目"><figcaption><b>长按条目</b>取消置顶 / 编辑 / 分享 / 删除</figcaption></figure>
+      <figure><img src="r2_menu.jpg" alt="功能菜单"><figcaption><b>功能菜单</b>点左上角 logo</figcaption></figure>
+      <figure><img src="r2_phrase_panel.jpg" alt="常用语面板"><figcaption><b>常用语</b>工具栏对话框图标，按分组切换，右侧灰字是快捷编码</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>效率工具</h2>
+    <div class="grid tall">
+      <figure><img src="r2_otp.jpg" alt="验证码一键填"><figcaption><b>验证码</b>收到短信后工具栏出现「验证码 384920」，点一下填入</figcaption></figure>
+      <figure><img src="r2_undo.jpg" alt="撤销删除"><figcaption><b>撤销删除</b>删除键左滑删掉一段后，6 秒内可以撤销</figcaption></figure>
+    </div>
+    <div class="grid">
+      <figure><img src="r2_onehanded.jpg" alt="单手模式"><figcaption><b>单手模式</b>键盘靠右，点左侧箭头换边，长按退出</figcaption></figure>
+      <figure><img src="r2_numrow.jpg" alt="数字行"><figcaption><b>数字行</b>26 键上方加一行 1–0，设置里开关</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>设置页</h2>
+    <ul class="changes">
+      <li>整体改成 Eric 的蓝色配色，每组设置放进白色圆角卡片里，深色模式跟随系统</li>
+      <li>主页分成「Eric输入法」「输入引擎（Fcitx）」「界面与键盘」三组，新增「快捷短语与常用语」和「效率工具与布局」</li>
+    </ul>
+    <div class="grid tall">
+      <figure><img src="r2_set_main.jpg" alt="设置主页"><figcaption><b>设置主页</b></figcaption></figure>
+      <figure><img src="r2_set_tools.jpg" alt="效率工具与布局"><figcaption><b>效率工具与布局</b>验证码、按 App 记中英、剪贴板清理、单手、数字行</figcaption></figure>
+      <figure><img src="r2_set_phrases.jpg" alt="快捷短语与常用语"><figcaption><b>快捷短语与常用语</b>有编码的打字时出（dz → 地址），支持 {日期} {星期} 等变量</figcaption></figure>
+    </div>
+  </section>
+
+  <div class="ask">
+    <h2>请你确认（第二轮）</h2>
+    <ul>
+      <li>剪贴板、功能菜单、设置页的样式可以吗？</li>
+      <li>剪贴板默认 7 天清理（置顶的不清理），这个默认值合适吗？</li>
+      <li>剪贴板搜索这版没做：输入法面板里没法再打字搜索，要做得单独设计一个搜索框</li>
+    </ul>
+  </div>
+
+  <section class="round">
+    <span class="tag">第一轮 · 已确认</span>
+    <h2>键盘和表情面板</h2>
+  </section>
+
+  <section>
+    <h2>这一版改了什么</h2>
+    <ul class="changes">
+      <li>键盘整体拉高约 13%（高度设置的默认值从 30% 改成 34%）</li>
+      <li>9 键行距收窄到原来的一半左右，按键变高，对照参考图调的</li>
+      <li>9 键输入时，左上角显示拼音（ni'hao'wo），不再显示数字</li>
+      <li>预编辑改成候选栏左上方的圆角小条；首选候选改成蓝色；去掉候选之间的竖线</li>
+      <li>新的表情面板：顶部是 Emoji / 颜文字 / 符号 三个标签，底部是分类栏和删除键，按 ^_^、笑脸、符都进这里</li>
+      <li>数字键盘的删除图标和「返回」键改成和字母键盘一样的样式</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>浅色 · 键盘</h2>
+    <div class="grid">
+      <figure><img src="ui_26_idle.jpg" alt="26 键，空闲"><figcaption><b>26 键</b>空闲</figcaption></figure>
+      <figure><img src="ui_26_typing.jpg" alt="26 键，输入 nihao"><figcaption><b>26 键</b>输入 nihao，首选标蓝</figcaption></figure>
+      <figure><img src="ui_t9_idle.jpg" alt="9 键，空闲"><figcaption><b>9 键</b>空闲，左侧是常用标点</figcaption></figure>
+      <figure><img src="ui_t9_typing.jpg" alt="9 键，输入 6442696"><figcaption><b>9 键</b>打 6442696，左上角显示 ni'hao'wo</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>浅色 · 面板</h2>
+    <div class="grid">
+      <figure><img src="ui_emoji.jpg" alt="Emoji 面板"><figcaption><b>Emoji</b>工具栏笑脸进入</figcaption></figure>
+      <figure><img src="ui_kaomoji.jpg" alt="颜文字面板"><figcaption><b>颜文字</b>9 键 ^_^ 进入</figcaption></figure>
+      <figure><img src="ui_symbol.jpg" alt="符号面板"><figcaption><b>符号</b>「符」键进入，分类不变</figcaption></figure>
+      <figure><img src="ui_number.jpg" alt="数字键盘"><figcaption><b>123</b>数字键盘</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>深色（跟随系统）</h2>
+    <div class="grid">
+      <figure><img src="dk_26_typing.jpg" alt="深色 26 键"><figcaption><b>26 键</b>输入中</figcaption></figure>
+      <figure><img src="dk_t9_typing.jpg" alt="深色 9 键"><figcaption><b>9 键</b>输入中</figcaption></figure>
+      <figure><img src="dk_kaomoji.jpg" alt="深色颜文字"><figcaption><b>颜文字</b></figcaption></figure>
+      <figure><img src="dk_symbol.jpg" alt="深色符号"><figcaption><b>符号</b></figcaption></figure>
+    </div>
+  </section>
+
+  <div class="ask">
+    <h2>第一轮结论</h2>
+    <ul>
+      <li>你已确认这版键盘和表情面板的样式</li>
+      <li>表情包 / 斗图不做</li>
+    </ul>
+  </div>
+</div>

@@ -1,4 +1,34 @@
-# fcitx5-android
+# Eric输入法
+
+基于 [fcitx5-android](https://github.com/fcitx5-android/fcitx5-android) + Rime（[雾凇拼音](https://github.com/iDvel/rime-ice)）的个人 Android 输入法。
+
+- **中文**：26 / 9 键拼音（9 键带拼音筛选栏、显示拼音预编辑）、模糊音、简拼纠错、中英混输、最近选过的词排第一、长按候选置顶
+- **日语**：罗马字转平假名 / 片假名
+- **效率工具**：快捷短语与常用语（支持 {日期} 等变量）、验证码一键填、剪贴板置顶与过期清理、批量删除撤销、按 App 记忆中英文
+- **界面**：浅灰底白键、新表情面板（Emoji / 颜文字 / 符号）、单手模式、数字行，深色跟随系统
+- **计划**：大模型语音输入（v0.4）、AI 改写与翻译（v0.5）
+
+## 目录
+
+| 路径 | 内容 |
+| --- | --- |
+| `doc/需求与技术方案.md` | 需求、技术方案、版本计划 |
+| `doc/HANDOFF.md` | 开发交接说明：进度、构建、模拟器测试 |
+| `doc/测试用例-v0.x.md` | 每个版本的测试用例 |
+| `scripts/build.ps1` | Windows 本地构建（只编 arm64-v8a），产物在 `app/build/outputs/apk/debug/` |
+| `app/.../eric/`、`plugin/rime/src/main/cpp/eric/` | 自研代码，改动点都带 `Eric` 前缀 |
+
+开发分支是 `eric`；`master` 跟随上游。
+
+## 许可
+
+沿用上游的 LGPL-2.1-or-later，见 [LICENSE](LICENSE)。
+
+---
+
+以下是上游项目的说明。
+
+## fcitx5-android
 
 [Fcitx5](https://github.com/fcitx/fcitx5) input method framework and engines ported to Android.
 
