@@ -14,7 +14,7 @@
 
 ## 2. 项目结构和构建
 
-- 源码：`D:\EricIME\fcitx5-android`（fork 自 fcitx5-android），开发分支 `eric`，v0.1、v0.2–v0.3 已在本地提交。`origin` 是上游仓库，不要往它推；用户在 GitHub 账号 ErrrricCartman 下建私有仓库后再加一个远程推 `eric`。
+- 源码：`D:\EricIME\fcitx5-android`（fork 自 fcitx5-android），开发分支 `eric`，v0.1、v0.2–v0.3 已在本地提交。`origin` 是上游仓库，不要往它推；用户自己的私有仓库是远程 `github`（https://github.com/ErrrrricCartman/EricIME ，2026-11-25 首次推送，默认分支 `eric`）。只在用户要求时提交和推送。
 - 2026-11-25 起 `doc/` 和 `scripts/` 放在源码仓库里（`fcitx5-android\doc`、`fcitx5-android\scripts`），一起进 git。`D:\EricIME\scripts` 是指向仓库里 scripts 的目录链接（junction）。`D:\EricIME\doc` 本来也要换成链接，但当时被别的程序占用，暂时还是一份独立的旧副本：**以仓库里的 `fcitx5-android\doc` 为准**，等占用解除后删掉旧副本、建链接（`New-Item -ItemType Junction -Path D:\EricIME\doc -Target D:\EricIME\fcitx5-android\doc`）。
 - 自研代码基本都带 `Eric` 前缀，搜 `Eric输入法` 能找到所有改动点。主要文件：
   - `app/.../data/eric/EricRime.kt`：Rime 补丁（模糊音、纠错、过滤器）、自定义词语、置顶、方案切换、部署
