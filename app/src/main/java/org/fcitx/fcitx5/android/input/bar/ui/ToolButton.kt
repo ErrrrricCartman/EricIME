@@ -56,6 +56,11 @@ class ToolButton(context: Context) : CustomGestureView(context) {
         image.imageResource = icon
     }
 
+    /** Eric输入法：工具栏图标单独设色 */
+    fun setIconTint(tint: ColorStateList) {
+        image.imageTintList = tint
+    }
+
     fun setPressHighlightColor(@ColorInt color: Int) {
         background = if (disableAnimation) {
             circlePressHighlightDrawable(color)

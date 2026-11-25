@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Eric输入法：自适应图标前景。图层是 108dp，启动器只显示中间 72dp，四边各缩进 11dp：圆形遮罩只裁掉图片四角，人物完整 -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_eric_icon_image"
+    android:insetLeft="11dp"
+    android:insetTop="11dp"
+    android:insetRight="11dp"
+    android:insetBottom="11dp" />

@@ -1,0 +1,7 @@
+# Rime table
+# coding: utf-8
+#@/db_name	custom_phrase_t9.txt
+#@/db_type	tabledb
+#
+# Eric输入法：9 键方案的自定义短语（编码用数字），雾凇 t9 方案需要这个文件
+# 格式：词语<Tab>数字编码<Tab>权重

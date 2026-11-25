@@ -12,7 +12,8 @@ import org.fcitx.fcitx5.android.input.keyboard.TextPickerSwitchKey
 
 fun symbolPicker(): PickerWindow = PickerWindow(
     key = PickerWindow.Key.Symbol,
-    data = PickerData.Symbol,
+    // Eric输入法：符号面板改为按 常用 / 中文 / 英文 / 数学 … 分类
+    data = EricSymbols.categories(),
     density = PickerPageUi.Density.High,
     switchKey = ImageLayoutSwitchKey(R.drawable.ic_number_pad, NumberKeyboard.Name)
 )

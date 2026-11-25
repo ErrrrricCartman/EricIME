@@ -32,6 +32,12 @@ private const val ERIC_RIME_IME = "rime"
 /** Eric输入法：是否已经把 Rime 设为默认输入法 */
 private const val ERIC_DEFAULT_IME_DONE = "default_ime_done"
 
+/** Eric输入法 v0.2：是否已经改过 fcitx 全局配置的默认值 */
+private const val ERIC_GLOBAL_CONFIG_V2_DONE = "global_config_v2b_done"
+
+/** Eric输入法 v0.2：是否已经把 Rime 调到输入法组的第一个 */
+private const val ERIC_IME_ORDER_V2_DONE = "ime_order_v2_done"
+
 /**
  * Do not use this class directly, accessing fcitx via daemon instead
  */
@@ -432,6 +438,10 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
             DataManager.sync()
             // Eric输入法：Rime 启动前，确保用户目录里有 custom_phrase.txt（雾凇默认短语 + 自定义词语）
             EricRime.ensureUserCustomPhrase()
+            // Eric输入法 v0.2：首次启动写入纠错和 9 键补丁
+            EricRime.ensureSpellerPatch()
+            // v0.3：快捷短语文件（lua 翻译器读取）
+            org.fcitx.fcitx5.android.data.eric.EricPhrases.ensureRimeFile()
             val locale = Locales.fcitxLocale
             val dataDir = DataManager.dataDir.absolutePath
             val plugins = DataManager.getLoadedPlugins()
@@ -509,21 +519,81 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
     private var firstRun by AppPrefs.getInstance().internal.firstRun
 
     /**
-     * Eric输入法：Rime 插件可用后，把「英文 + Rime」设为启用的输入法并切到 Rime。
+     * Eric输入法：Rime 可用后，把「英文 + Rime」设为启用的输入法并切到 Rime。
      * 只做一次（记在 SharedPreferences），之后用户在设置里怎么调整都尊重用户。
-     * 不放在 onFirstRun 里，是因为用户可能先装主程序、后装 Rime 插件。
+     * 不放在 onFirstRun 里：v0.1 时 Rime 是单独的插件，用户可能先装主程序、后装插件；
+     * v0.2 起 Rime 内置，这里照样生效，从 v0.1 升级上来的用户也不会被重复设置。
      * 和 [handleFirstRunReadyEvent] 一样运行在 fcitx 线程，可以直接调用 native 方法。
      */
     private fun handleEricDefaultImeReadyEvent(event: FcitxEvent<*>) {
         if (event !is FcitxEvent.ReadyEvent) return
         val prefs = appContext.getSharedPreferences("eric_rime", Context.MODE_PRIVATE)
-        if (prefs.getBoolean(ERIC_DEFAULT_IME_DONE, false)) return
+        ericApplyGlobalConfigDefaults(prefs)
+        if (prefs.getBoolean(ERIC_DEFAULT_IME_DONE, false)) {
+            ericPutRimeFirst(prefs)
+            ericDeployMissingSchemas()
+            return
+        }
         val available = availableInputMethods() ?: return
         if (available.none { it.uniqueName == ERIC_RIME_IME }) return
         Timber.i("Eric: enable rime as default input method")
-        setEnabledInputMethods(arrayOf("keyboard-us", ERIC_RIME_IME))
+        // v0.2：Rime 放第一个。fcitx 把组里第一个输入法当作「未激活」时的默认输入法，
+        // 新的输入框、输入法进程重启后都会回到它
+        setEnabledInputMethods(arrayOf(ERIC_RIME_IME, "keyboard-us"))
+        prefs.edit().putBoolean(ERIC_IME_ORDER_V2_DONE, true).apply()
         setInputMethod(ERIC_RIME_IME)
         prefs.edit().putBoolean(ERIC_DEFAULT_IME_DONE, true).apply()
+    }
+
+    /**
+     * Eric输入法 v0.2：改两项 fcitx 全局配置的默认值，只做一次，之后用户在「全局配置 → 行为」里改了就以用户为准。
+     * - AllowInputMethodForPassword：fcitx 默认在密码框里强制用英文键盘，手动切中文也切不过去（S-04）。
+     *   打开后密码框仍会自动切到英文（见 FcitxInputMethodService.ericGuardPasswordField），但允许用户手动切回中文。
+     * - ActiveByDefault：输入法进程被系统回收重启后，默认进入中文而不是英文。
+     */
+    /**
+     * v0.2：Rime 启动时的自动部署只做快速检查，不会编译新加进方案列表的方案（9 键、日语），
+     * 部署中途进程被杀也会留下没编译的方案。发现 build 目录里缺方案时，主动做一次完整部署。
+     */
+    private fun ericDeployMissingSchemas() {
+        val build = java.io.File(EricRime.userDir, "build")
+        if (!java.io.File(build, "rime_ice.schema.yaml").exists()) return // 首次部署还没完成，Rime 自己会做
+        if (EricRime.deployRequested) {
+            // v0.3：升级后补丁变了（加了「最近选过的排第一」等），完整部署一次
+            EricRime.deployRequested = false
+            Timber.i("Eric: rime patches updated, deploying")
+            setFcitxAddonSubConfig("rime", "deploy", RawConfig())
+            return
+        }
+        val missing = listOf("t9", "jp_kana").filter { !java.io.File(build, "$it.schema.yaml").exists() }
+        if (missing.isEmpty()) return
+        Timber.i("Eric: schemas $missing not built, deploying")
+        setFcitxAddonSubConfig("rime", "deploy", RawConfig())
+    }
+
+    /** v0.2：从 v0.1 升级上来的用户，输入法组是 [英文, Rime]，改成 [Rime, 英文]，只做一次 */
+    private fun ericPutRimeFirst(prefs: android.content.SharedPreferences) {
+        if (prefs.getBoolean(ERIC_IME_ORDER_V2_DONE, false)) return
+        val enabled = listInputMethods()?.map { it.uniqueName } ?: return
+        if (ERIC_RIME_IME !in enabled) return
+        if (enabled.first() != ERIC_RIME_IME) {
+            Timber.i("Eric: move rime to the first input method")
+            setEnabledInputMethods((listOf(ERIC_RIME_IME) + enabled.filter { it != ERIC_RIME_IME }).toTypedArray())
+        }
+        prefs.edit().putBoolean(ERIC_IME_ORDER_V2_DONE, true).apply()
+    }
+
+    private fun ericApplyGlobalConfigDefaults(prefs: android.content.SharedPreferences) {
+        if (prefs.getBoolean(ERIC_GLOBAL_CONFIG_V2_DONE, false)) return
+        val cfg = getFcitxGlobalConfig()?.findByName("cfg") ?: return
+        cfg.getOrCreate("Behavior").apply {
+            getOrCreate("AllowInputMethodForPassword").value = "True"
+            // Rime 排第一后，「未激活」就是中文；ActiveByDefault 必须保持关闭，否则默认反而变英文
+            getOrCreate("ActiveByDefault").value = "False"
+        }
+        setFcitxGlobalConfig(cfg)
+        Timber.i("Eric: applied global config defaults")
+        prefs.edit().putBoolean(ERIC_GLOBAL_CONFIG_V2_DONE, true).apply()
     }
 
     private fun handleFirstRunReadyEvent(event: FcitxEvent<*>) {

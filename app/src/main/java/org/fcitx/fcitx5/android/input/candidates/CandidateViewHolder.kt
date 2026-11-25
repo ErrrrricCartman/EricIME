@@ -16,11 +16,14 @@ class CandidateViewHolder(val ui: CandidateItemUi) : RecyclerView.ViewHolder(ui.
         private set
 
     fun update(newIndex: Int, newCandidate: CandidateWord) {
-        idx = newIndex
-        if (candidate != newCandidate) {
+        // Eric输入法 v0.3：第一个候选（空格上屏的那个）用强调色
+        val highlight = newIndex == 0
+        if (candidate != newCandidate || (idx == 0) != highlight) {
             candidate = newCandidate
-            ui.updateCandidate(newCandidate)
+            idx = newIndex
+            ui.updateCandidate(newCandidate, highlight)
         }
+        idx = newIndex
     }
 
     fun clear() {

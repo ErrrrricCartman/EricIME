@@ -5,6 +5,7 @@
 package org.fcitx.fcitx5.android.input.bar.ui.idle
 
 import android.content.Context
+import android.content.res.ColorStateList
 import androidx.annotation.DrawableRes
 import com.google.android.flexbox.AlignItems
 import com.google.android.flexbox.FlexboxLayout
@@ -16,6 +17,10 @@ import splitties.dimensions.dp
 import splitties.views.dsl.core.Ui
 import splitties.views.dsl.core.view
 
+/**
+ * Eric输入法：工具栏中间的四个按钮——26/9 键切换、语音、光标编辑、表情。
+ * 左侧 logo（功能菜单）和右侧收起按钮在 [org.fcitx.fcitx5.android.input.bar.ui.IdleUi] 里。
+ */
 class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
 
     override val root = view(::FlexboxLayout) {
@@ -24,28 +29,36 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
     }
 
     private fun toolButton(@DrawableRes icon: Int) = ToolButton(ctx, icon, theme).also {
-        val size = ctx.dp(40)
+        ericTintToolButton(it, theme)
+        val size = ctx.dp(44)
         root.addView(it, FlexboxLayout.LayoutParams(size, size))
     }
 
-    val undoButton = toolButton(R.drawable.ic_baseline_undo_24).apply {
-        contentDescription = ctx.getString(R.string.undo)
+    val layoutButton = toolButton(R.drawable.ic_eric_keyboard).apply {
+        contentDescription = ctx.getString(R.string.eric_switch_layout)
     }
 
-    val redoButton = toolButton(R.drawable.ic_baseline_redo_24).apply {
-        contentDescription = ctx.getString(R.string.redo)
+    val voiceButton = toolButton(R.drawable.ic_eric_mic).apply {
+        contentDescription = ctx.getString(R.string.switch_to_voice_input)
     }
 
-    val cursorMoveButton = toolButton(R.drawable.ic_cursor_move).apply {
+    val cursorMoveButton = toolButton(R.drawable.ic_eric_cursor).apply {
         contentDescription = ctx.getString(R.string.text_editing)
     }
 
-    val clipboardButton = toolButton(R.drawable.ic_clipboard).apply {
-        contentDescription = ctx.getString(R.string.clipboard)
+    /** v0.3：常用语面板 */
+    val phraseButton = toolButton(R.drawable.ic_eric_phrase).apply {
+        contentDescription = ctx.getString(R.string.eric_phrase_panel)
     }
 
-    val moreButton = toolButton(R.drawable.ic_baseline_more_horiz_24).apply {
-        contentDescription = ctx.getString(R.string.status_area)
+    val emojiButton = toolButton(R.drawable.ic_eric_emoji).apply {
+        contentDescription = ctx.getString(R.string.eric_emoji)
     }
 
+    companion object {
+        /** 工具栏图标用候选注释色（中灰），比按键文字浅一些，和参考样式一致 */
+        fun ericTintToolButton(button: ToolButton, theme: Theme) {
+            button.setIconTint(ColorStateList.valueOf(theme.candidateCommentColor))
+        }
+    }
 }

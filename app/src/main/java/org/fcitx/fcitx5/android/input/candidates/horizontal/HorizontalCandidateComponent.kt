@@ -96,7 +96,7 @@ class HorizontalCandidateComponent :
                     fcitx.launchOnReady { it.select(holder.idx) }
                 }
                 holder.itemView.setOnLongClickListener {
-                    inputView.showCandidateActionMenu(holder.idx, holder.candidate.text, holder.ui.root)
+                    inputView.showCandidateActionMenu(holder.idx, holder.candidate.text, holder.ui.root, holder.candidate.comment)
                     true
                 }
             }
@@ -144,7 +144,8 @@ class HorizontalCandidateComponent :
             val intrinsicSize = max(1, context.dp(1))
             intrinsicWidth = intrinsicSize
             intrinsicHeight = intrinsicSize
-            paint.color = theme.dividerColor
+            // Eric输入法 v0.3：候选之间不画竖线，只留间距（参考常见中文输入法）
+            paint.color = android.graphics.Color.TRANSPARENT
         }
     }
 

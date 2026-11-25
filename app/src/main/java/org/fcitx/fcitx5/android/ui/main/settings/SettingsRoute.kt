@@ -190,6 +190,12 @@ sealed class SettingsRoute : Parcelable {
     @Serializable
     data object EricCustomWords : SettingsRoute()
 
+    @Serializable
+    data object EricPhrases : SettingsRoute()
+
+    @Serializable
+    data object EricTools : SettingsRoute()
+
     companion object {
         fun createGraph(controller: NavController) = controller.createGraph(Index) {
             val ctx = controller.context
@@ -272,6 +278,12 @@ sealed class SettingsRoute : Parcelable {
             }
             fragment<CustomWordsFragment, EricCustomWords> {
                 label = ctx.getString(R.string.eric_custom_words)
+            }
+            fragment<org.fcitx.fcitx5.android.ui.main.settings.eric.PhrasesFragment, EricPhrases> {
+                label = ctx.getString(R.string.eric_phrases)
+            }
+            fragment<org.fcitx.fcitx5.android.ui.main.settings.eric.ToolsFragment, EricTools> {
+                label = ctx.getString(R.string.eric_tools)
             }
         }
     }

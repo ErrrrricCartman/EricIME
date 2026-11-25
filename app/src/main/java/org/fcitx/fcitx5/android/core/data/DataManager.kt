@@ -233,10 +233,19 @@ object DataManager {
 
         Timber.d("Hierarchy created")
 
+        // Eric输入法：删除旧文件时不能顺着软链接删。例如 v0.1 的 rime-data/opencc 是指向 usr/share/opencc 的软链接，
+        // 删「rime-data/opencc/emoji.json」其实会删掉刚放进 usr/share/opencc 的新 emoji 文件
+        val newSymlinkPaths = newHierarchy.downToDataDescriptor().symlinks.keys
+        fun underSymlink(path: String) = newSymlinkPaths.any { path.startsWith("$it/") }
+
         // Compute the difference of the created one and the old one
         // Run actions to migrate to the new hierarchy
         DataHierarchy.diff(oldDescriptor, newHierarchy).sortedByDescending { it.ordinal }.forEach {
             Timber.d("Action: $it")
+            if ((it is FileAction.DeleteFile || it is FileAction.DeleteDir) && underSymlink(it.path)) {
+                Timber.d("Skip deleting path under symlink: ${it.path}")
+                return@forEach
+            }
             when (it) {
                 is FileAction.CreateFile -> {
                     val assets = if (it.src is FileSource.Plugin)

@@ -154,7 +154,13 @@ class CommonKeyActionListener :
                 is DeleteSelectionAction -> {
                     when (backspaceSwipeState) {
                         Stopped -> {}
-                        Selection -> service.deleteSelection()
+                        Selection -> {
+                            // Eric输入法 v0.3：记下删掉的文字，工具栏给「撤销删除」
+                            org.fcitx.fcitx5.android.input.eric.EricUndo.onBatchDeleted(
+                                service.currentInputConnection?.getSelectedText(0)
+                            )
+                            service.deleteSelection()
+                        }
                         Reset -> if (action.totalCnt < 0) { // swipe left
                             service.postFcitxJob { reset() }
                         }
@@ -167,7 +173,24 @@ class CommonKeyActionListener :
                         ?: runCatching { PickerWindow.Key.valueOf(lastPickerType) }.getOrNull()
                         ?: PickerWindow.Key.Emoji
                     ContextCompat.getMainExecutor(service).execute {
-                        windowManager.attachWindow(key)
+                        // Eric输入法 v0.3：Emoji 和颜文字改用新的表情面板
+                        when (key) {
+                            PickerWindow.Key.Emoji -> windowManager.attachWindow(
+                                org.fcitx.fcitx5.android.input.eric.EricExpressionWindow(
+                                    org.fcitx.fcitx5.android.input.eric.EricExpressionWindow.Tab.Emoji
+                                )
+                            )
+                            PickerWindow.Key.Emoticon -> windowManager.attachWindow(
+                                org.fcitx.fcitx5.android.input.eric.EricExpressionWindow(
+                                    org.fcitx.fcitx5.android.input.eric.EricExpressionWindow.Tab.Kaomoji
+                                )
+                            )
+                            PickerWindow.Key.Symbol -> windowManager.attachWindow(
+                                org.fcitx.fcitx5.android.input.eric.EricExpressionWindow(
+                                    org.fcitx.fcitx5.android.input.eric.EricExpressionWindow.Tab.Symbol
+                                )
+                            )
+                        }
                     }
                 }
                 is SpaceLongPressAction -> {

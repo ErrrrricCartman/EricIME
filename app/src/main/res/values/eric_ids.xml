@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Eric输入法：自研键盘里用到的按键 id -->
+<resources>
+    <item name="button_eric_lang" type="id"/>
+    <item name="button_eric_symbol" type="id"/>
+    <item name="button_eric_t9_1" type="id"/>
+    <item name="button_eric_english" type="id"/>
+</resources>

@@ -64,6 +64,32 @@ class MainFragment : PaddingPreferenceFragment() {
         }
     }
 
+    /** Eric输入法：编辑符号面板「常用」页，空格分隔，顺序即显示顺序；清空恢复默认 */
+    private fun ericEditCommonSymbols() {
+        val ctx = requireContext()
+        val input = android.widget.EditText(ctx).apply {
+            setText(org.fcitx.fcitx5.android.input.picker.EricSymbols.commonText)
+            minLines = 3
+        }
+        val container = android.widget.FrameLayout(ctx).apply {
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        androidx.appcompat.app.AlertDialog.Builder(ctx)
+            .setTitle(R.string.eric_common_symbols)
+            .setMessage(R.string.eric_common_symbols_summary)
+            .setView(container)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                org.fcitx.fcitx5.android.input.picker.EricSymbols.commonText = input.text.toString()
+            }
+            .setNeutralButton(R.string.default_) { _, _ ->
+                org.fcitx.fcitx5.android.input.picker.EricSymbols.commonText = ""
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         preferenceScreen = preferenceManager.createPreferenceScreen(requireContext()).apply {
             // Eric输入法的自研设置放在最上面，日常最常用
@@ -82,8 +108,29 @@ class MainFragment : PaddingPreferenceFragment() {
                 ) {
                     navigateWithAnim(SettingsRoute.EricCustomWords)
                 }
+                addPreference(
+                    R.string.eric_phrases,
+                    R.string.eric_phrases_summary,
+                    R.drawable.ic_baseline_library_books_24
+                ) {
+                    navigateWithAnim(SettingsRoute.EricPhrases)
+                }
+                addPreference(
+                    R.string.eric_tools,
+                    R.string.eric_tools_summary,
+                    R.drawable.ic_baseline_auto_awesome_24
+                ) {
+                    navigateWithAnim(SettingsRoute.EricTools)
+                }
+                addPreference(
+                    R.string.eric_common_symbols,
+                    R.string.eric_common_symbols_summary,
+                    R.drawable.ic_baseline_format_quote_24
+                ) {
+                    ericEditCommonSymbols()
+                }
             }
-            addCategory("Fcitx") {
+            addCategory("输入引擎（Fcitx）") { // Eric输入法 v0.3：分组名改成中文
                 addDestinationPreference(
                     R.string.global_options,
                     R.drawable.ic_baseline_tune_24,
@@ -100,7 +147,7 @@ class MainFragment : PaddingPreferenceFragment() {
                     SettingsRoute.AddonList
                 )
             }
-            addCategory("Android") {
+            addCategory("界面与键盘") {
                 addDestinationPreference(
                     R.string.theme,
                     R.drawable.ic_baseline_palette_24,

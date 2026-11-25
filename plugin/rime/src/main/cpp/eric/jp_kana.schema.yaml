@@ -1,0 +1,90 @@
+# Rime schema
+# encoding: utf-8
+#
+# Eric输入法：日语罗马字输入假名
+# - 罗马字按常见日文输入法的拼写：ka → か、shi/si → し、kka → っか、nn → ん、xa/la → ぁ、- → ー
+# - 平假名 / 片假名用「katakana」开关切换；候选里也会同时给出另一种写法
+# - 只做假名，不做汉字转换
+
+schema:
+  schema_id: jp_kana
+  name: 日本語
+  version: "2026.11.24"
+  author:
+    - Eric输入法
+  description: |
+    罗马字 → 平假名 / 片假名
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ 假名, A ]
+  - name: katakana
+    reset: 0
+    states: [ ひらがな, カタカナ ]
+
+engine:
+  processors:
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - punct_translator
+    - table_translator
+  filters:
+    - lua_filter@*eric_katakana
+    - uniquifier
+
+speller:
+  alphabet: "abcdefghijklmnopqrstuvwxyz-'"
+  delimiter: " "
+  max_code_length: 0
+
+translator:
+  dictionary: jp_kana
+  enable_sentence: true
+  enable_completion: false
+  enable_user_dict: false
+  enable_encoder: false
+  initial_quality: 1
+  # 造句的候选 Rime 会加一个「☯」注释，假名输入不需要
+  comment_format:
+    - "xform/^.*$//"
+
+punctuator:
+  half_shape:
+    ",": "、"
+    ".": "。"
+    "[": "「"
+    "]": "」"
+    "{": "『"
+    "}": "』"
+    "/": "・"
+    "~": "〜"
+    "?": "？"
+    "!": "！"
+    ":": "："
+    ";": "；"
+  full_shape:
+    ",": "、"
+    ".": "。"
+
+key_binder:
+  import_preset: default
+
+recognizer:
+  import_preset: default
+
+menu:
+  page_size: 5

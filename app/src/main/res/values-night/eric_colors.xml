@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Eric输入法 v0.3：设置界面深色配色 -->
+    <color name="eric_accent">#6B9BFF</color>
+    <color name="eric_surface">#1F2024</color>
+    <color name="eric_background">#17181C</color>
+    <color name="eric_text">#E8E9ED</color>
+    <color name="eric_text_secondary">#A1A5AE</color>
+</resources>

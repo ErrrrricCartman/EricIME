@@ -27,7 +27,9 @@ android {
                     // android specific modules
                     "androidfrontend",
                     "androidkeyboard",
-                    "androidnotification"
+                    "androidnotification",
+                    // Eric输入法：内置 Rime
+                    "rime"
                 )
             }
         }
@@ -70,6 +72,11 @@ fcitxComponent {
         "usr/share/fcitx5/inputmethod/$it.conf"
     }
     installPrebuiltAssets = true
+}
+
+// Eric输入法：Rime 内置后沿用原插件的软链接，让 Rime 能用到 OpenCC 数据
+generateDataDescriptor {
+    symlinks.put("usr/share/rime-data/opencc", "usr/share/opencc")
 }
 
 ksp {

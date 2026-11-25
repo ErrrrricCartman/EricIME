@@ -75,12 +75,45 @@ abstract class BaseInputView(
 
     val themedContext = context.withTheme(R.style.Theme_InputViewTheme)
 
-    fun showCandidateActionMenu(idx: Int, text: String, view: View) {
+    /** Eric输入法：候选置顶，写进自定义词语后重新部署 */
+    private fun ericPinCandidate(text: String, code: String) {
+        service.lifecycleScope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                org.fcitx.fcitx5.android.data.eric.EricRime.pinWord(text, code)
+            }
+            fcitx.runOnReady {
+                reset()
+                org.fcitx.fcitx5.android.data.eric.EricRime.deploy(this)
+            }
+            android.widget.Toast.makeText(
+                service, context.getString(R.string.eric_pin_done, text), android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    fun showCandidateActionMenu(idx: Int, text: String, view: View, comment: String = "") {
         candidateActionMenu?.dismiss()
         candidateActionMenu = null
         service.lifecycleScope.launch {
             val actions = fcitx.runOnReady { getCandidateActions(idx) }
-            if (actions.isEmpty()) return@launch
+            // Eric输入法：Rime 输入时多一个「置顶」——把这个词加进自定义词语，编码是它的拼音。
+            // 全拼取预编辑里的字母；9 键（v0.3）的预编辑是数字，改从候选的拼音注释取
+            val pinCode = fcitx.runOnReady {
+                if (inputMethodEntryCached.uniqueName != "rime") return@runOnReady null
+                if (inputMethodEntryCached.subMode.name == "日本語") return@runOnReady null
+                val preedit = inputPanelCached.preedit.strings.joinToString("")
+                    .ifEmpty { clientPreeditCached.strings.joinToString("") }
+                val code = org.fcitx.fcitx5.android.input.keyboard.EricT9.pendingCode(preedit)
+                    .filter { it != '\'' }.lowercase()
+                when {
+                    code.isEmpty() -> null
+                    code.all { c -> c in 'a'..'z' } && comment.isBlank() -> code
+                    // 有拼音注释时以注释为准：只取候选本身对应的那几个音节，不含后面没转换的编码
+                    else -> org.fcitx.fcitx5.android.input.keyboard.EricT9.pinyinFromComment(comment)
+                        ?: code.takeIf { it.all { c -> c in 'a'..'z' } }
+                }
+            }
+            if (actions.isEmpty() && pinCode == null) return@launch
             InputFeedbacks.hapticFeedback(view, longPress = true)
             candidateActionMenu = PopupMenu(themedContext, view).apply {
                 menu.add(buildSpannedString {
@@ -96,6 +129,11 @@ abstract class BaseInputView(
                     }
                 }).apply {
                     isEnabled = false
+                }
+                if (pinCode != null) {
+                    menu.item(context.getString(R.string.eric_pin_candidate)) {
+                        ericPinCandidate(text, pinCode)
+                    }
                 }
                 actions.forEach { action ->
                     menu.item(action.text) {

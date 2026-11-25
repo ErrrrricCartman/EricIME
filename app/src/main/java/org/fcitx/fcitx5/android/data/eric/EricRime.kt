@@ -7,6 +7,7 @@ package org.fcitx.fcitx5.android.data.eric
 import android.content.Context
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.fcitx.fcitx5.android.core.Action
 import org.fcitx.fcitx5.android.core.FcitxAPI
 import org.fcitx.fcitx5.android.core.data.DataManager
 import org.fcitx.fcitx5.android.utils.appContext
@@ -67,23 +68,118 @@ object EricRime {
         prefs.edit().putBoolean(f.prefKey, enabled).apply()
     }
 
-    /** 把当前开关状态写成 Rime 补丁文件 */
-    fun writeFuzzyPatch() {
-        val rules = Fuzzy.entries.filter { isFuzzyEnabled(it) }.flatMap { it.rules }.distinct()
-        val file = File(userDir, "$SCHEMA_ID.custom.yaml")
-        if (rules.isEmpty()) {
-            // 没有开启任何模糊音时不需要补丁；只删除我们自己生成的文件
-            if (file.exists() && file.readText().startsWith(GENERATED_HEADER)) file.delete()
-            return
+    /* ---------- 常见误按纠错（v0.2） ---------- */
+
+    /**
+     * 雾凇自带 ign→ing、hzi→zhi 等纠错；这里补上它注释掉的旧式拼写：uen→un、uei→ui、iou→iu。
+     */
+    private val correctionRules = listOf("derive/un$/uen/", "derive/ui$/uei/", "derive/iu$/iou/")
+
+    private const val PREF_CORRECTION = "correction"
+
+    var correctionEnabled: Boolean
+        get() = prefs.getBoolean(PREF_CORRECTION, true)
+        set(value) {
+            prefs.edit().putBoolean(PREF_CORRECTION, value).apply()
         }
-        val body = buildString {
+
+    /* ---------- 9 键方案（v0.2） ---------- */
+
+    /** 雾凇 9 键方案的 ID */
+    const val T9_SCHEMA_ID = "t9"
+
+    /**
+     * 雾凇 t9.schema.yaml 的拼写规则（数字映射在最后）。模糊音和纠错规则必须放在数字映射之前，
+     * 所以 9 键的补丁要整段替换 speller/algebra，雾凇更新时这里要同步。
+     */
+    private val t9BaseAlgebra = listOf(
+        "abbrev/^([a-z]).+$/$1/",
+        "abbrev/^([zcs]h).+$/$1/",
+        "derive/^([nl])ve$/$1ue/",
+        "derive/^([jqxy])u/$1v/",
+        "derive/un$/uen/",
+        "derive/ui$/uei/",
+        "derive/iu$/iou/",
+        "derive/([aeiou])ng$/$1gn/",
+        "derive/([dtngkhrzcs])o(u|ng)$/$1o/",
+        "derive/ong$/on/",
+        "derive/ao$/oa/",
+        "derive/([iu])a(o|ng?)$/a$1$2/",
+        "derive/[abc]/2/",
+        "derive/[def]/3/",
+        "derive/[hgi]/4/",
+        "derive/[jkl]/5/",
+        "derive/[omn]/6/",
+        "derive/[pqrs]/7/",
+        "derive/[tuv]/8/",
+        "derive/[wxyz]/9/"
+    )
+
+    /**
+     * v0.3：最近选过的候选排第一（见 rime-data/lua/eric_recent.lua）。
+     * 放在过滤器末尾，排序在雾凇的 Emoji、去重等处理之后再调整。
+     */
+    private const val RECENT_FILTER = "lua_filter@*eric_recent"
+
+    /** v0.3：快捷短语（见 rime-data/lua/eric_phrase.lua 和 [EricPhrases]） */
+    private const val PHRASE_TRANSLATOR = "lua_translator@*eric_phrase"
+
+    /**
+     * 把当前模糊音 / 纠错开关写成 Rime 补丁文件（全拼和 9 键各一份），
+     * 同时挂上「最近选过的排第一」过滤器。
+     */
+    fun writeFuzzyPatch() {
+        val fuzzyRules = Fuzzy.entries.filter { isFuzzyEnabled(it) }.flatMap { it.rules }
+        val rules = (fuzzyRules + if (correctionEnabled) correctionRules else emptyList()).distinct()
+        // 全拼：追加到雾凇规则末尾
+        File(userDir, "$SCHEMA_ID.custom.yaml").writeText(buildString {
             appendLine(GENERATED_HEADER)
             appendLine("patch:")
-            // "/+" 表示追加到列表末尾，保留雾凇原有的简拼等规则
-            appendLine("  \"speller/algebra/+\":")
-            rules.forEach { appendLine("    - $it") }
-        }
-        file.writeText(body)
+            if (rules.isNotEmpty()) {
+                // "/+" 表示追加到列表末尾，保留雾凇原有的简拼等规则
+                appendLine("  \"speller/algebra/+\":")
+                rules.forEach { appendLine("    - \"$it\"") }
+            }
+            appendLine("  \"engine/filters/+\":")
+            appendLine("    - \"$RECENT_FILTER\"")
+            appendLine("  \"engine/translators/+\":")
+            appendLine("    - \"$PHRASE_TRANSLATOR\"")
+        })
+        // 9 键：模糊音放在数字映射之前（9 键方案自带了纠错规则）
+        File(userDir, "$T9_SCHEMA_ID.custom.yaml").writeText(buildString {
+            appendLine(GENERATED_HEADER)
+            appendLine("patch:")
+            appendLine("  \"speller/algebra\":")
+            (fuzzyRules.distinct() + t9BaseAlgebra).forEach { appendLine("    - \"$it\"") }
+            // v0.3：保留候选的拼音注释（雾凇 t9 默认如此）。键盘用它把预编辑的数字显示成拼音、
+            // 给候选置顶找拼音编码；候选栏里不显示这个注释（见 EricT9.hideComment）
+            appendLine("  \"engine/filters/+\":")
+            appendLine("    - \"$RECENT_FILTER\"")
+            appendLine("  \"engine/translators/+\":")
+            appendLine("    - \"$PHRASE_TRANSLATOR\"")
+        })
+    }
+
+    /** 补丁和短语文件格式的版本。改了生成规则就加一，升级后会重新生成并部署一次 */
+    private const val PATCH_VERSION = 4
+    private const val PREF_PATCH_VERSION = "patch_version"
+
+    /** 启动时发现补丁要更新：fcitx 就绪后做一次完整部署（见 Fcitx.ericDeployMissingSchemas） */
+    @Volatile
+    var deployRequested = false
+
+    /** 首次启动 / 升级时生成补丁，保证纠错等默认生效；之后由设置页负责 */
+    fun ensureSpellerPatch() {
+        runCatching {
+            val version = prefs.getInt(PREF_PATCH_VERSION, 0)
+            if (version != PATCH_VERSION || !File(userDir, "$T9_SCHEMA_ID.custom.yaml").exists()) {
+                writeFuzzyPatch()
+                writeCustomPhrase(loadWords())
+                prefs.edit().putInt(PREF_PATCH_VERSION, PATCH_VERSION).apply()
+                // 全新安装时 Rime 自己会做首次部署；升级的才需要主动部署
+                if (version != 0 || File(userDir, "build").exists()) deployRequested = true
+            }
+        }.onFailure { Timber.w(it, "Failed to prepare speller patch") }
     }
 
     private const val GENERATED_HEADER = "# 由 Eric输入法「模糊音」设置页自动生成，手动修改会被覆盖"
@@ -103,6 +199,12 @@ object EricRime {
         if (!wordsFile.exists()) emptyList()
         else json.decodeFromString<List<Word>>(wordsFile.readText())
     }.onFailure { Timber.w(it, "Failed to load custom words") }.getOrDefault(emptyList())
+
+    /** 候选置顶（v0.2）：放到自定义词语最前面，同词同编码的旧条目去掉 */
+    fun pinWord(text: String, code: String) {
+        val words = loadWords().filterNot { it.text == text && it.code == code }
+        saveWords(listOf(Word(text, code)) + words)
+    }
 
     fun saveWords(words: List<Word>) {
         wordsFile.writeText(json.encodeToString(words))
@@ -132,6 +234,34 @@ object EricRime {
             addAll(data)
         }
         File(userDir, "custom_phrase.txt").writeText(out.joinToString("\n") + "\n")
+        writeT9CustomPhrase(words)
+    }
+
+    /**
+     * v0.3：9 键方案的自定义短语（编码是数字）。用户词条按拼音换算成数字，
+     * 这样在 26 键里加的词语、置顶，在 9 键里同样生效。
+     */
+    private fun writeT9CustomPhrase(words: List<Word>) {
+        val shared = File(sharedDir, "custom_phrase_t9.txt")
+        val defaultLines = if (shared.exists()) shared.readLines() else listOf(
+            "# Rime table",
+            "# coding: utf-8",
+            "#@/db_name\tcustom_phrase_t9.txt",
+            "#@/db_type\ttabledb",
+            "#"
+        )
+        val header = defaultLines.takeWhile { it.startsWith("#") || it.isBlank() }
+        val data = defaultLines.drop(header.size)
+        val out = buildList {
+            addAll(header)
+            words.forEach { w ->
+                val digits = org.fcitx.fcitx5.android.input.keyboard.EricT9.toDigits(w.code)
+                add(w.copy(code = digits).toTsv())
+            }
+            add("")
+            addAll(data)
+        }
+        File(userDir, "custom_phrase_t9.txt").writeText(out.joinToString("\n") + "\n")
     }
 
     /**
@@ -162,6 +292,57 @@ object EricRime {
         appendLine("# Eric输入法 自定义词语")
         appendLine("# 格式：词汇<Tab>编码<Tab>权重（权重可省略）")
         words.forEach { appendLine(it.toTsv()) }
+    }
+
+    /* ========== 方案切换（v0.2） ========== */
+
+    private fun findAction(actions: Array<Action>?, match: (Action) -> Boolean): Action? {
+        actions?.forEach {
+            if (!it.isSeparator && match(it)) return it
+            findAction(it.menu, match)?.let { found -> return found }
+        }
+        return null
+    }
+
+    /**
+     * 通过 fcitx 状态栏里 Rime 的方案菜单切换方案（[schemaName] 是方案的显示名，如「中文九键」）。
+     * 需要在 Rime 已是当前输入法时调用。
+     * @return 找到并切换了返回 true
+     */
+    suspend fun selectSchema(fcitx: FcitxAPI, schemaName: String): Boolean {
+        val action = findAction(fcitx.statusArea()) { it.shortText == schemaName }
+        if (action != null) {
+            fcitx.activateAction(action.id)
+            return true
+        }
+        // 方案还没编译好时，Rime 菜单里显示的是方案 ID 而不是名字（例如首次部署中途进程被杀）。
+        // 这时重新部署一次，每个进程只做一次，避免反复部署
+        val id = schemaIdOf(schemaName) ?: return false
+        if (findAction(fcitx.statusArea()) { it.shortText == id } != null && !redeployRequested) {
+            redeployRequested = true
+            Timber.w("Eric: schema $id not deployed, redeploying")
+            deploy(fcitx)
+        }
+        return false
+    }
+
+    private var redeployRequested = false
+
+    private fun schemaIdOf(name: String): String? = when (name) {
+        "雾凇拼音" -> SCHEMA_ID
+        "中文九键" -> T9_SCHEMA_ID
+        "日本語" -> "jp_kana"
+        else -> null
+    }
+
+    /** 日语方案里切换平假名 / 片假名（方案开关在状态栏里显示为当前状态） */
+    suspend fun toggleKana(fcitx: FcitxAPI): Boolean {
+        // 开关在状态栏里显示为「ひらがな → カタカナ」这样的形式
+        val action = findAction(fcitx.statusArea()) {
+            it.menu.isNullOrEmpty() && (it.shortText.contains("ひらがな") || it.shortText.contains("カタカナ"))
+        } ?: return false
+        fcitx.activateAction(action.id)
+        return true
     }
 
     /* ========== 部署 ========== */

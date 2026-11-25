@@ -39,6 +39,13 @@ class ClipboardSuggestionUi(override val ctx: Context, private val theme: Theme)
         }
     }
 
+    /** Eric输入法 v0.3：显示验证码 / 撤销删除时换图标 */
+    fun ericSetIcon(res: Int) {
+        icon.imageDrawable = ctx.drawable(res)!!.apply {
+            setTint(theme.altKeyTextColor)
+        }
+    }
+
     val text = textView {
         isSingleLine = true
         maxWidth = dp(120)

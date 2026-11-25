@@ -58,6 +58,11 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
     private val staticEntries by lazy {
         arrayOf(
             StatusAreaEntry.Android(
+                context.getString(R.string.clipboard),
+                R.drawable.ic_clipboard,
+                StatusAreaEntry.Android.Type.Clipboard
+            ),
+            StatusAreaEntry.Android(
                 context.getString(R.string.theme),
                 R.drawable.ic_baseline_palette_24,
                 ThemeList
@@ -152,6 +157,8 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                         }
                         Keyboard -> AppUtil.launchMainToKeyboard(context)
                         ThemeList -> AppUtil.launchMainToThemeList(context)
+                        StatusAreaEntry.Android.Type.Clipboard ->
+                            windowManager.attachWindow(org.fcitx.fcitx5.android.input.clipboard.ClipboardWindow())
                     }
                 }
             }

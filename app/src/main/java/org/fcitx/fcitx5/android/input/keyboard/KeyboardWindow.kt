@@ -15,8 +15,12 @@ import androidx.core.content.ContextCompat
 import androidx.transition.Slide
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.core.CapabilityFlags
+import org.fcitx.fcitx5.android.core.FcitxEvent
 import org.fcitx.fcitx5.android.core.FcitxKeyMapping
+import org.fcitx.fcitx5.android.core.FormattedText
 import org.fcitx.fcitx5.android.core.InputMethodEntry
+import org.fcitx.fcitx5.android.core.KeySym
+import org.fcitx.fcitx5.android.data.eric.EricRime
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent
 import org.fcitx.fcitx5.android.input.broadcast.InputBroadcastReceiver
@@ -74,7 +78,8 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     private val keyboards: HashMap<String, BaseKeyboard> by lazy {
         hashMapOf(
             TextKeyboard.Name to TextKeyboard(context, theme),
-            NumberKeyboard.Name to NumberKeyboard(context, theme)
+            NumberKeyboard.Name to NumberKeyboard(context, theme),
+            T9Keyboard.Name to T9Keyboard.create(context, theme)
         )
     }
     private var currentKeyboardName = ""
@@ -83,7 +88,12 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     private val currentKeyboard: BaseKeyboard? get() = keyboards[currentKeyboardName]
 
     private val keyActionListener = KeyActionListener { it, source ->
-        if (it is KeyAction.LayoutSwitchAction) {
+        if (ericHandleAction(it)) {
+            // Eric输入法自己的按键动作，已处理
+        } else if (it is KeyAction.LayoutSwitchAction && it.act == TextKeyboard.Name) {
+            // 从数字键盘等返回时，回到用户选的中文布局（26 键或 9 键）
+            switchLayout(ericTextLayout(), remember = false)
+        } else if (it is KeyAction.LayoutSwitchAction) {
             switchLayout(it.act)
         } else if (it is KeyAction.SymAction && it.sym.sym == FcitxKeyMapping.FcitxKey_space &&
             ericHandleDoubleSpace()
@@ -92,6 +102,220 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
         } else {
             commonKeyActionListener.listener.onKeyAction(it, source)
         }
+    }
+
+    /* ========== Eric输入法 v0.2：26 / 9 键、中英日切换、9 键筛选栏 ========== */
+
+    private val ericPrefs by lazy {
+        service.getSharedPreferences("eric_keyboard", android.content.Context.MODE_PRIVATE)
+    }
+
+    /** 中文布局：26 键还是 9 键，记住上次的选择 */
+    private var ericUseT9: Boolean
+        get() = ericPrefs.getBoolean("chinese_t9", false)
+        set(value) {
+            ericPrefs.edit().putBoolean("chinese_t9", value).apply()
+        }
+
+    /**
+     * 用户是不是主动选了日语（v0.3）。Rime 的方案是全局记住的，偶尔会停在日语上
+     * （例如首次部署过程中），这时按「中/英」回到 Rime 应该是中文；只有用户自己选了日语才保持日语。
+     */
+    private var ericWantJapanese: Boolean
+        get() = ericPrefs.getBoolean("want_japanese", false)
+        set(value) {
+            ericPrefs.edit().putBoolean("want_japanese", value).apply()
+        }
+
+    /** Rime 的预编辑文字（9 键筛选栏要用） */
+    private var ericPreedit = ""
+
+    private fun ericCurrentIme(): InputMethodEntry = fcitx.runImmediately { inputMethodEntryCached }
+
+    /** 文字输入框应该用的布局：中文且选了 9 键时用 9 键，其余（英文、日语）用 26 键 */
+    private fun ericTextLayout(ime: InputMethodEntry = ericCurrentIme()): String =
+        if (ericUseT9 && ime.ericIsRime() && !ime.ericIsJapanese()) T9Keyboard.Name else TextKeyboard.Name
+
+    private val ericIsTextLayout get() = currentKeyboardName == TextKeyboard.Name || currentKeyboardName == T9Keyboard.Name
+
+    private var ericLastSchemaRequest = 0L
+
+    /** 让 Rime 方案和当前布局一致：9 键用「中文九键」，26 键用「雾凇拼音」；日语不动 */
+    private fun ericSyncSchema(ime: InputMethodEntry) {
+        if (!ime.ericIsRime() || !ericIsTextLayout) return
+        val schema = ime.subMode.name
+        // 按「应该用的布局」判断，不看当前布局：switchLayout 是异步的，这时可能还没换过来
+        val wantT9 = ericTextLayout(ime) == T9Keyboard.Name
+        val target = when {
+            schema == ERIC_SCHEMA_NAME_JA && ericWantJapanese -> return
+            schema == ERIC_SCHEMA_NAME_JA -> if (ericUseT9) ERIC_SCHEMA_NAME_T9 else ERIC_SCHEMA_NAME_PINYIN
+            wantT9 && schema != ERIC_SCHEMA_NAME_T9 -> ERIC_SCHEMA_NAME_T9
+            !wantT9 && schema == ERIC_SCHEMA_NAME_T9 -> ERIC_SCHEMA_NAME_PINYIN
+            else -> return
+        }
+        // 避免方案切换失败时反复重试
+        val now = SystemClock.uptimeMillis()
+        if (now - ericLastSchemaRequest < 1000L) return
+        ericLastSchemaRequest = now
+        service.postFcitxJob {
+            // 排队期间状态可能已经变了（例如用户刚选了日语），按最新状态重新判断
+            val latest = currentIme()
+            if (!latest.ericIsRime() || (latest.ericIsJapanese() && ericWantJapanese)) return@postFcitxJob
+            val latestWantT9 = ericUseT9
+            val latestTarget = if (latestWantT9) ERIC_SCHEMA_NAME_T9 else ERIC_SCHEMA_NAME_PINYIN
+            if (latest.subMode.name == latestTarget || latestTarget != target) return@postFcitxJob
+            if (!EricRime.selectSchema(this, target) && now - ericLastNotReadyToast > 30_000L) {
+                // 方案还没准备好（首次部署中），提示一下，免得用户以为 9 键坏了
+                ericLastNotReadyToast = now
+                ericToastRimeNotReady()
+            }
+        }
+    }
+
+    private var ericLastNotReadyToast = 0L
+
+    private fun ericApplyLayoutForIme(ime: InputMethodEntry) {
+        if (ericIsTextLayout) {
+            // 不在这里和 currentKeyboardName 比较：之前的 switchLayout 可能还在排队，
+            // 交给 switchLayout 执行时再判断，保证最后一次请求生效
+            switchLayout(ericTextLayout(ime), remember = false)
+        }
+        ericSyncSchema(ime)
+    }
+
+    /** 工具栏「键盘」按钮：中文 26 键 ⇄ 9 键。英文状态下按它会顺便切回中文 */
+    fun ericToggleChineseLayout() {
+        ericUseT9 = !ericUseT9
+        android.widget.Toast.makeText(
+            service, if (ericUseT9) R.string.eric_layout_9 else R.string.eric_layout_26,
+            android.widget.Toast.LENGTH_SHORT
+        ).show()
+        if (!ericCurrentIme().ericIsRime()) {
+            service.postFcitxJob { activateIme(ERIC_IME_RIME) }
+        } else {
+            switchLayout(ericTextLayout(), remember = false)
+            ericSyncSchema(ericCurrentIme())
+        }
+    }
+
+    /** @return true 表示是 Eric输入法自己的动作并已处理 */
+    private fun ericHandleAction(action: KeyAction): Boolean {
+        when (action) {
+            is KeyAction.EricLangToggleAction -> service.postFcitxJob {
+                if (currentIme().uniqueName == ERIC_IME_RIME) {
+                    ericRememberAppLanguage("en")
+                    activateIme(ERIC_IME_ENGLISH)
+                } else {
+                    ericRememberAppLanguage("zh")
+                    activateIme(ERIC_IME_RIME)
+                }
+            }
+            is KeyAction.EricLanguageAction -> when (action.lang.also {
+                if (it != "kana") ericRememberAppLanguage(if (it == "en") "en" else "zh")
+            }) {
+                "en" -> service.postFcitxJob { activateIme(ERIC_IME_ENGLISH) }
+                "zh" -> service.postFcitxJob {
+                    ericWantJapanese = false
+                    activateIme(ERIC_IME_RIME)
+                    EricRime.selectSchema(this, if (ericUseT9) ERIC_SCHEMA_NAME_T9 else ERIC_SCHEMA_NAME_PINYIN)
+                }
+                "ja" -> service.postFcitxJob {
+                    ericWantJapanese = true
+                    activateIme(ERIC_IME_RIME)
+                    if (!EricRime.selectSchema(this, ERIC_SCHEMA_NAME_JA)) ericToastRimeNotReady()
+                }
+                "kana" -> service.postFcitxJob {
+                    ericWantJapanese = true
+                    if (!currentIme().ericIsJapanese()) {
+                        activateIme(ERIC_IME_RIME)
+                        EricRime.selectSchema(this, ERIC_SCHEMA_NAME_JA)
+                    }
+                    EricRime.toggleKana(this)
+                }
+            }
+            is KeyAction.EricToggleLayoutAction -> ericToggleChineseLayout()
+            is KeyAction.EricLangMenuAction -> ericShowLangMenu()
+            is KeyAction.EricT9OneAction -> {
+                if (EricT9.pendingCode(ericPreedit).isNotEmpty()) {
+                    // 输入中：当分词符，例如 94'26 → xi'an
+                    commonKeyActionListener.listener.onKeyAction(
+                        KeyAction.FcitxKeyAction("'"), KeyActionListener.Source.Keyboard
+                    )
+                } else {
+                    commonKeyActionListener.listener.onKeyAction(
+                        KeyAction.PickerSwitchAction(PickerWindow.Key.Emoticon), KeyActionListener.Source.Keyboard
+                    )
+                }
+            }
+            is KeyAction.EricT9PinyinAction -> ericApplyT9Pinyin(action.pinyin)
+            else -> return false
+        }
+        return true
+    }
+
+    /** v0.3：用户手动切换语言时，记到当前 App 上（见 FcitxInputMethodService.ericApplyAppLanguage） */
+    private fun ericRememberAppLanguage(lang: String) {
+        val pkg = service.currentInputEditorInfo?.packageName ?: return
+        org.fcitx.fcitx5.android.data.eric.EricTools.setAppLanguage(pkg, lang)
+    }
+
+    private var ericLangMenu: android.widget.PopupMenu? = null
+
+    /** 中/英键长按：中文 / English / 日本語 / 平假名⇄片假名 */
+    private fun ericShowLangMenu() {
+        val anchor = currentKeyboard?.findViewById<View>(R.id.button_eric_lang) ?: return
+        ericLangMenu?.dismiss()
+        val items = listOf(
+            "中文" to "zh", "English" to "en", "日本語" to "ja", "平假名 ⇄ 片假名" to "kana"
+        )
+        ericLangMenu = android.widget.PopupMenu(context, anchor).apply {
+            items.forEachIndexed { i, (label, _) -> menu.add(0, i, i, label) }
+            setOnMenuItemClickListener { item ->
+                ericHandleAction(KeyAction.EricLanguageAction(items[item.itemId].second))
+                true
+            }
+            setOnDismissListener { ericLangMenu = null }
+            show()
+        }
+    }
+
+    private fun ericToastRimeNotReady() {
+        ContextCompat.getMainExecutor(service).execute {
+            android.widget.Toast.makeText(service, R.string.eric_rime_not_ready, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** 9 键筛选栏：把第一段数字换成选中的拼音（先删掉剩余编码，再按新编码重新输入） */
+    private fun ericApplyT9Pinyin(pinyin: String) {
+        val code = EricT9.pendingCode(ericPreedit)
+        val (start, _) = EricT9.firstDigitRun(code) ?: return
+        val newCode = EricT9.applyPinyin(code, start, pinyin)
+        val listener = commonKeyActionListener.listener
+        val source = KeyActionListener.Source.Keyboard
+        repeat(code.length) {
+            listener.onKeyAction(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_BackSpace)), source)
+        }
+        newCode.forEach { c ->
+            listener.onKeyAction(KeyAction.FcitxKeyAction(c.toString()), source)
+        }
+    }
+
+    private fun ericOnPreedit(text: String) {
+        ericPreedit = text
+        (currentKeyboard as? T9Keyboard)?.ericUpdateComposition(text)
+    }
+
+    private var ericPanelPreedit = ""
+    private var ericClientPreedit = ""
+
+    override fun onInputPanelUpdate(data: FcitxEvent.InputPanelEvent.Data) {
+        ericPanelPreedit = data.preedit.strings.joinToString("")
+        ericOnPreedit(ericPanelPreedit.ifEmpty { ericClientPreedit })
+    }
+
+    override fun onClientPreeditUpdate(data: FormattedText) {
+        ericClientPreedit = data.strings.joinToString("")
+        ericOnPreedit(ericPanelPreedit.ifEmpty { ericClientPreedit })
     }
 
     /* ========== Eric输入法：英文句首大写、双击空格出句号 ========== */
@@ -201,7 +425,12 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
                 if (remember) {
                     lastSymbolType = PickerWindow.Key.Symbol.name
                 }
-                windowManager.attachWindow(PickerWindow.Key.Symbol)
+                // Eric输入法 v0.3：符号改用新的表情 / 符号面板
+                windowManager.attachWindow(
+                    org.fcitx.fcitx5.android.input.eric.EricExpressionWindow(
+                        org.fcitx.fcitx5.android.input.eric.EricExpressionWindow.Tab.Symbol
+                    )
+                )
             }
         }
     }
@@ -210,12 +439,14 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
         val targetLayout = when (info.inputType and InputType.TYPE_MASK_CLASS) {
             InputType.TYPE_CLASS_NUMBER -> NumberKeyboard.Name
             InputType.TYPE_CLASS_PHONE -> NumberKeyboard.Name
-            else -> TextKeyboard.Name
+            else -> ericTextLayout()
         }
         switchLayout(targetLayout, remember = false)
     }
 
     override fun onImeUpdate(ime: InputMethodEntry) {
+        EricT9.active = ime.ericIsRime() && ime.subMode.name == ERIC_SCHEMA_NAME_T9
+        ericApplyLayoutForIme(ime)
         currentKeyboard?.onInputMethodUpdate(ime)
         ericUpdateAutoCaps()
     }

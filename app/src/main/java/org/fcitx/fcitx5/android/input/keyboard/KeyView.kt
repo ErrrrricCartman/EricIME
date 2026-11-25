@@ -73,7 +73,17 @@ abstract class KeyView(ctx: Context, val theme: Theme, val def: KeyDef.Appearanc
         val vMarginPref =
             if (landscape) prefs.keyVerticalMarginLandscape else prefs.keyVerticalMargin
         hMargin = if (def.margin) dp(hMarginPref.getValue()) else 0
-        vMargin = if (def.margin) dp(vMarginPref.getValue()) else 0
+        val vMarginDp = ericVerticalMarginOverride.takeIf { it >= 0 && !landscape } ?: vMarginPref.getValue()
+        vMargin = if (def.margin) dp(vMarginDp) else 0
+    }
+
+    companion object {
+        /**
+         * Eric输入法 v0.3：创建某个键盘时临时指定按键的上下边距（dp），-1 表示用设置里的值。
+         * 9 键每行只有 4 个大键，用 26 键的行距显得很空，参考常见输入法把行距收窄（见 T9Keyboard.create）。
+         */
+        @JvmStatic
+        var ericVerticalMarginOverride = -1
     }
 
     private val cachedLocation = intArrayOf(0, 0)

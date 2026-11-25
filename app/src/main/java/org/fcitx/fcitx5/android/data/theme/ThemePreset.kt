@@ -6,6 +6,63 @@ package org.fcitx.fcitx5.android.data.theme
 
 object ThemePreset {
 
+    /**
+     * Eric输入法默认浅色主题：浅灰蓝底、白色字母键、灰色功能键，工具栏白底。
+     * 回车键不用强调色，和其它功能键一样是灰色。
+     */
+    val EricLight = Theme.Builtin(
+        name = "EricLight",
+        isDark = false,
+        backgroundColor = 0xffe8ebf0,
+        barColor = 0xffffffff,
+        keyboardColor = 0xffe8ebf0,
+        keyBackgroundColor = 0xffffffff,
+        keyTextColor = 0xff1f2329,
+        candidateTextColor = 0xff1f2329,
+        candidateLabelColor = 0xff1f2329,
+        candidateCommentColor = 0xff8a919c,
+        altKeyBackgroundColor = 0xffd2d8e0,
+        altKeyTextColor = 0xff2b3038,
+        accentKeyBackgroundColor = 0xffd2d8e0,
+        accentKeyTextColor = 0xff2b3038,
+        keyPressHighlightColor = 0x1a000000,
+        keyShadowColor = 0xffb3bbc6,
+        popupBackgroundColor = 0xffffffff,
+        popupTextColor = 0xff1f2329,
+        spaceBarColor = 0xffffffff,
+        dividerColor = 0x1f000000,
+        clipboardEntryColor = 0xffffffff,
+        genericActiveBackgroundColor = 0xff3d7bf7,
+        genericActiveForegroundColor = 0xffffffff
+    )
+
+    /** Eric输入法默认深色主题，和 [EricLight] 同样的层次关系 */
+    val EricDark = Theme.Builtin(
+        name = "EricDark",
+        isDark = true,
+        backgroundColor = 0xff1c1d21,
+        barColor = 0xff26272c,
+        keyboardColor = 0xff1c1d21,
+        keyBackgroundColor = 0xff3a3b41,
+        keyTextColor = 0xffe8e9ed,
+        candidateTextColor = 0xffe8e9ed,
+        candidateLabelColor = 0xffe8e9ed,
+        candidateCommentColor = 0xff9a9ca5,
+        altKeyBackgroundColor = 0xff2b2c31,
+        altKeyTextColor = 0xffd5d7dc,
+        accentKeyBackgroundColor = 0xff2b2c31,
+        accentKeyTextColor = 0xffd5d7dc,
+        keyPressHighlightColor = 0x26ffffff,
+        keyShadowColor = 0xff111215,
+        popupBackgroundColor = 0xff3a3b41,
+        popupTextColor = 0xffe8e9ed,
+        spaceBarColor = 0xff3a3b41,
+        dividerColor = 0x1fffffff,
+        clipboardEntryColor = 0xff3a3b41,
+        genericActiveBackgroundColor = 0xff4d8af8,
+        genericActiveForegroundColor = 0xffffffff
+    )
+
     val MaterialLight = Theme.Builtin(
         name = "MaterialLight",
         isDark = false,

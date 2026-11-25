@@ -5,7 +5,8 @@
 
 
 # 要比共享目录的同名文件的 config_version 大才可以生效
-config_version: '2026-02-06'
+# Eric输入法 v0.2：方案列表加了 t9 和 jp_kana，版本号必须调大，从 v0.1 升级的用户才会更新
+config_version: '2026-11-24'
 
 
 # 方案列表
@@ -13,6 +14,8 @@ schema_list:
   # 可以直接删除或注释不需要的方案，对应的 *.schema.yaml 方案文件也可以直接删除
   # 除了 t9，它依赖于 rime_ice，用九宫格别删 rime_ice.schema.yaml
   - schema: rime_ice               # 雾凇拼音（全拼）
+  - schema: t9                     # 中文九键（v0.2，9 键布局时自动切换）
+  - schema: jp_kana                # 日本語（v0.2，Eric输入法自制的罗马字假名方案）
 
 
 # 菜单

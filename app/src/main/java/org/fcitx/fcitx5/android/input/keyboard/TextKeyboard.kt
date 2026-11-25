@@ -23,79 +23,78 @@ import splitties.views.imageResource
 class TextKeyboard(
     context: Context,
     theme: Theme
-) : BaseKeyboard(context, theme, Layout) {
+) : BaseKeyboard(context, theme, ericLayout()) {
 
     enum class CapsState { None, Once, Lock }
 
     companion object {
         const val Name = "Text"
 
+        /** Eric输入法 v0.3：设置里开了「数字行」时，在字母上方加一行 1–0 */
+        fun ericLayout(): List<List<KeyDef>> =
+            if (org.fcitx.fcitx5.android.data.eric.EricTools.numberRow)
+                listOf("1234567890".map { EricDigitKey(it.toString()) }) + Layout
+            else Layout
+
+        /**
+         * Eric输入法 v0.2 的 26 键布局（参考常见中文输入法）：
+         * 字母键不显示上滑提示，上滑仍然出数字和常用符号；
+         * 底行是 123、符、逗号、空格、句号、中/英、回车。
+         */
         val Layout: List<List<KeyDef>> = listOf(
             listOf(
-                AlphabetKey("Q", "1"),
-                AlphabetKey("W", "2"),
-                AlphabetKey("E", "3"),
-                AlphabetKey("R", "4"),
-                AlphabetKey("T", "5"),
-                AlphabetKey("Y", "6"),
-                AlphabetKey("U", "7"),
-                AlphabetKey("I", "8"),
-                AlphabetKey("O", "9"),
-                AlphabetKey("P", "0")
+                EricAlphabetKey("Q", "1"),
+                EricAlphabetKey("W", "2"),
+                EricAlphabetKey("E", "3"),
+                EricAlphabetKey("R", "4"),
+                EricAlphabetKey("T", "5"),
+                EricAlphabetKey("Y", "6"),
+                EricAlphabetKey("U", "7"),
+                EricAlphabetKey("I", "8"),
+                EricAlphabetKey("O", "9"),
+                EricAlphabetKey("P", "0")
             ),
             listOf(
-                AlphabetKey("A", "@"),
-                AlphabetKey("S", "*"),
-                AlphabetKey("D", "+"),
-                AlphabetKey("F", "-"),
-                AlphabetKey("G", "="),
-                AlphabetKey("H", "/"),
-                AlphabetKey("J", "#"),
-                AlphabetKey("K", "("),
-                AlphabetKey("L", ")")
+                EricAlphabetKey("A", "@"),
+                EricAlphabetKey("S", "*"),
+                EricAlphabetKey("D", "+"),
+                EricAlphabetKey("F", "-"),
+                EricAlphabetKey("G", "="),
+                EricAlphabetKey("H", "/"),
+                EricAlphabetKey("J", "#"),
+                EricAlphabetKey("K", "("),
+                EricAlphabetKey("L", ")")
             ),
             listOf(
                 CapsKey(),
-                AlphabetKey("Z", "'"),
-                AlphabetKey("X", ":"),
-                AlphabetKey("C", "\""),
-                AlphabetKey("V", "?"),
-                AlphabetKey("B", "!"),
-                AlphabetKey("N", "~"),
-                AlphabetKey("M", "\\"),
-                BackspaceKey()
+                EricAlphabetKey("Z", "'"),
+                EricAlphabetKey("X", ":"),
+                EricAlphabetKey("C", "\""),
+                EricAlphabetKey("V", "?"),
+                EricAlphabetKey("B", "!"),
+                EricAlphabetKey("N", "~"),
+                EricAlphabetKey("M", "\\"),
+                EricBackspaceKey()
             ),
             listOf(
-                LayoutSwitchKey("?123", ""),
-                CommaKey(0.1f, KeyDef.Appearance.Variant.Alternative),
-                LanguageKey(),
-                SpaceKey(),
-                SymbolKey(".", 0.1f, KeyDef.Appearance.Variant.Alternative),
-                ReturnKey()
+                ericNumberKey(),
+                ericSymbolKey(),
+                EricPunctuationKey(","),
+                EricSpaceKey(),
+                EricPunctuationKey("."),
+                EricLangKey(),
+                ReturnKey(0.14f)
             )
         )
     }
 
     val caps: ImageKeyView by lazy { findViewById(R.id.button_caps) }
     val backspace: ImageKeyView by lazy { findViewById(R.id.button_backspace) }
-    val quickphrase: ImageKeyView by lazy { findViewById(R.id.button_quickphrase) }
-    val lang: ImageKeyView by lazy { findViewById(R.id.button_lang) }
-    val space: TextKeyView by lazy { findViewById(R.id.button_space) }
+    val lang: TextKeyView by lazy { findViewById(R.id.button_eric_lang) }
+    private val langLabel by lazy { EricLangLabel(lang) }
     val `return`: ImageKeyView by lazy { findViewById(R.id.button_return) }
 
-    private val showLangSwitchKey = AppPrefs.getInstance().keyboard.showLangSwitchKey
-
-    @Keep
-    private val showLangSwitchKeyListener = ManagedPreference.OnChangeListener<Boolean> { _, v ->
-        updateLangSwitchKey(v)
-    }
-
     private val keepLettersUppercase by AppPrefs.getInstance().keyboard.keepLettersUppercase
-
-    init {
-        updateLangSwitchKey(showLangSwitchKey.getValue())
-        showLangSwitchKey.registerOnChangeListener(showLangSwitchKeyListener)
-    }
 
     private val textKeys: List<TextKeyView> by lazy {
         allViews.filterIsInstance(TextKeyView::class.java).toList()
@@ -165,10 +164,7 @@ class TextKeyboard(
     }
 
     override fun onInputMethodUpdate(ime: InputMethodEntry) {
-        space.mainText.text = buildString {
-            append(ime.displayName)
-            ime.subMode.run { label.ifEmpty { name.ifEmpty { null } } }?.let { append(" ($it)") }
-        }
+        langLabel.update(ime)
         if (capsState != CapsState.None) {
             switchCapsState()
         }
@@ -242,17 +238,12 @@ class TextKeyboard(
         }
     }
 
-    private fun updateLangSwitchKey(visible: Boolean) {
-        lang.visibility = if (visible) View.VISIBLE else View.GONE
-    }
-
     private fun updateAlphabetKeys() {
+        // Eric输入法：字母键改成了不带上滑提示的 Text 键，这里同时处理 Text 和 AltText
         textKeys.forEach {
-            if (it.def !is KeyDef.Appearance.AltText) return
-            it.mainText.text = it.def.displayText.let { str ->
-                if (str.length != 1 || !str[0].isLetter()) return@forEach
-                if (keepLettersUppercase) str.uppercase() else transformAlphabet(str)
-            }
+            val str = (it.def as? KeyDef.Appearance.Text)?.displayText ?: return@forEach
+            if (str.length != 1 || !str[0].isLetter() || str[0].code > 0x7f) return@forEach
+            it.mainText.text = if (keepLettersUppercase) str.uppercase() else transformAlphabet(str)
         }
     }
 

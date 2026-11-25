@@ -8,6 +8,19 @@
         <item name="colorLogInfo">@color/blue_500</item>
         <item name="colorLogDebug">@color/grey_700</item>
         <item name="colorLogVerbose">@color/grey_700</item>
+        <!-- Eric输入法 v0.3：设置界面配色和键盘一致（白色标题栏、浅灰底、蓝色强调） -->
+        <item name="colorPrimary">@color/eric_surface</item>
+        <item name="android:colorPrimary">@color/eric_surface</item>
+        <item name="colorPrimaryDark">@color/eric_surface</item>
+        <item name="colorAccent">@color/eric_accent</item>
+        <item name="android:colorAccent">@color/eric_accent</item>
+        <item name="colorControlActivated">@color/eric_accent</item>
+        <item name="android:windowBackground">@color/eric_background</item>
+        <item name="android:colorBackground">@color/eric_background</item>
+        <item name="android:textColorPrimary">@color/eric_text</item>
+        <item name="android:textColorSecondary">@color/eric_text_secondary</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
     </style>
 
     <style name="Theme.InputViewTheme" parent="@android:style/Theme.DeviceDefault.Settings" />

@@ -159,7 +159,8 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
         val swipeSymbolDirection = enumList(
             R.string.swipe_symbol_behavior,
             "swipe_symbol_behavior",
-            SwipeSymbolDirection.Down
+            // Eric输入法 v0.2：按键上滑出数字和符号（上游默认是下滑）
+            SwipeSymbolDirection.Up
         )
         val longPressDelay = int(
             R.string.keyboard_long_press_delay,
@@ -193,7 +194,7 @@ class AppPrefs(private val sharedPreferences: SharedPreferences) {
                 R.string.keyboard_height,
                 R.string.portrait,
                 "keyboard_height_percent",
-                30,
+                34, // Eric输入法 v0.3：键盘整体拉高一点（上游 30）
                 R.string.landscape,
                 "keyboard_height_percent_landscape",
                 49,

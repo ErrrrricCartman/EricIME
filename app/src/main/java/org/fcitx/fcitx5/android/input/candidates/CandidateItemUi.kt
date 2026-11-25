@@ -44,14 +44,17 @@ class CandidateItemUi(override val ctx: Context, val theme: Theme) : Ui {
         })
     }
 
-    fun updateCandidate(candidate: CandidateWord) {
-        val fg = theme.candidateTextColor
+    fun updateCandidate(candidate: CandidateWord, highlight: Boolean = false) {
+        val fg = if (highlight) theme.genericActiveBackgroundColor else theme.candidateTextColor
         val altFg = theme.candidateCommentColor
+        // AutoScaleTextView 单行时直接用画笔画字，不认颜色 span，所以主颜色要设在 TextView 上
+        text.setTextColor(fg)
         text.text = buildSpannedString {
             color(fg) {
                 append(candidate.text)
             }
-            if (candidate.comment.isNotBlank()) {
+            // Eric输入法 v0.3：9 键的注释是拼音（给预编辑用），候选栏不显示
+            if (candidate.comment.isNotBlank() && !org.fcitx.fcitx5.android.input.keyboard.EricT9.hideComment) {
                 if (candidate.spaceBetweenComment) {
                     append(" ")
                 }

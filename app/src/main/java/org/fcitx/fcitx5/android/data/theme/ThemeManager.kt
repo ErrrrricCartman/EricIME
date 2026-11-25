@@ -24,6 +24,9 @@ object ThemeManager {
     }
 
     val BuiltinThemes = listOf(
+        // Eric输入法：自带的浅色 / 深色主题放在最前面
+        ThemePreset.EricLight,
+        ThemePreset.EricDark,
         ThemePreset.MaterialLight,
         ThemePreset.MaterialDark,
         ThemePreset.PixelLight,
@@ -35,7 +38,7 @@ object ThemeManager {
         ThemePreset.AMOLEDBlack,
     )
 
-    val DefaultTheme = ThemePreset.PixelDark
+    val DefaultTheme = ThemePreset.EricLight
 
     private var monetThemes = listOf(ThemeMonet.getLight(), ThemeMonet.getDark())
 

@@ -62,6 +62,7 @@ import org.fcitx.fcitx5.android.input.editing.TextEditingWindow
 import org.fcitx.fcitx5.android.input.keyboard.CommonKeyActionListener
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
 import org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow
+import org.fcitx.fcitx5.android.input.picker.PickerWindow
 import org.fcitx.fcitx5.android.input.popup.PopupComponent
 import org.fcitx.fcitx5.android.input.status.StatusAreaWindow
 import org.fcitx.fcitx5.android.input.wm.InputWindow
@@ -126,7 +127,11 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 if (it.text.isEmpty()) {
                     isClipboardFresh = false
                 } else {
-                    idleUi.clipboardUi.text.text = if (it.sensitive && clipboardMaskSensitive) {
+                    if (ericOtpCode != null || ericUndoText != null) ericClipboardText = if (it.sensitive && clipboardMaskSensitive) {
+                        ClipboardEntry.BULLET.repeat(min(42, it.text.length))
+                    } else {
+                        it.text.take(42)
+                    } else idleUi.clipboardUi.text.text = if (it.sensitive && clipboardMaskSensitive) {
                         ClipboardEntry.BULLET.repeat(min(42, it.text.length))
                     } else {
                         it.text.take(42)
@@ -173,9 +178,54 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         }
     }
 
+    /* ========== Eric输入法 v0.3：验证码一键填 ========== */
+
+    private var ericOtpCode: org.fcitx.fcitx5.android.data.eric.EricOtp.Code? = null
+
+    /** 记下剪贴板建议条原来的文字，验证码用完后恢复 */
+    private var ericClipboardText: CharSequence = ""
+
+    @Keep
+    private val ericOtpListener: () -> Unit = { ericRefreshOtp() }
+
+    /** 批量删除后可以撤销的文字（见 EricUndo） */
+    private var ericUndoText: String? = null
+
+    @Keep
+    private val ericUndoListener: () -> Unit = { ericRefreshOtp() }
+
+    /** 剪贴板建议条的位置依次显示：验证码 > 撤销删除 > 剪贴板 */
+    private fun ericRefreshOtp() {
+        val code = org.fcitx.fcitx5.android.data.eric.EricOtp.current()
+        val undo = org.fcitx.fcitx5.android.input.eric.EricUndo.deleted
+        if (code == ericOtpCode && undo == ericUndoText) return
+        val wasChip = ericOtpCode != null || ericUndoText != null
+        if (!wasChip && (code != null || undo != null)) ericClipboardText = idleUi.clipboardUi.text.text
+        ericOtpCode = code
+        ericUndoText = undo
+        when {
+            code != null -> {
+                idleUi.clipboardUi.text.text = context.getString(R.string.eric_otp_suggestion, code.code)
+                idleUi.clipboardUi.ericSetIcon(R.drawable.ic_eric_sms)
+            }
+            undo != null -> {
+                idleUi.clipboardUi.text.text = context.getString(R.string.eric_undo_delete)
+                idleUi.clipboardUi.ericSetIcon(R.drawable.ic_baseline_undo_24)
+            }
+            else -> {
+                idleUi.clipboardUi.text.text = ericClipboardText
+                idleUi.clipboardUi.ericSetIcon(R.drawable.ic_clipboard)
+            }
+        }
+        evalIdleUiState()
+    }
+
     private fun evalIdleUiState(fromUser: Boolean = false) {
         val newState = when {
             numberRowState == NumberRowState.ForceShow -> IdleUi.State.NumberRow
+            // Eric输入法 v0.3：有新验证码时优先显示（复用剪贴板建议条）
+            ericOtpCode != null -> IdleUi.State.Clipboard
+            ericUndoText != null -> IdleUi.State.Clipboard
             isClipboardFresh -> IdleUi.State.Clipboard
             isInlineSuggestionPresent -> IdleUi.State.InlineSuggestion
             isCapabilityFlagsPassword && !isKeyboardLayoutNumber && numberRowState != NumberRowState.ForceHide -> IdleUi.State.NumberRow
@@ -186,7 +236,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
              * isToolbarManuallyToggled |  true |   Empty | Toolbar
              *                          | false | Toolbar |   Empty
              */
-            expandToolbarByDefault == isToolbarManuallyToggled -> IdleUi.State.Empty
+            // Eric输入法：工具栏常驻，不再有「收起工具栏」的空白状态
             else -> IdleUi.State.Toolbar
         }
         if (newState == idleUi.currentState) return
@@ -263,25 +313,9 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
     private val idleUi: IdleUi by lazy {
         IdleUi(context, theme, popup, commonKeyActionListener).apply {
+            // Eric输入法：logo 打开功能菜单（剪贴板、主题、输入法选项等）
             menuButton.setOnClickListener {
-                when (idleUi.currentState) {
-                    IdleUi.State.Empty -> {
-                        isToolbarManuallyToggled = !expandToolbarByDefault
-                        evalIdleUiState(fromUser = true)
-                    }
-                    IdleUi.State.Toolbar -> {
-                        isToolbarManuallyToggled = expandToolbarByDefault
-                        evalIdleUiState(fromUser = true)
-                    }
-                    else -> {
-                        isToolbarManuallyToggled = !expandToolbarByDefault
-                        idleUi.updateState(IdleUi.State.Toolbar, fromUser = true)
-                    }
-                }
-                // reset timeout timer (if present) when user switch layout
-                if (clipboardTimeoutJob != null) {
-                    launchClipboardTimeoutJob()
-                }
+                windowManager.attachWindow(StatusAreaWindow())
             }
             hideKeyboardButton.apply {
                 setOnClickListener(hideKeyboardCallback)
@@ -291,24 +325,42 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 onGestureListener = swipeHideKeyboardCallback
             }
             buttonsUi.apply {
-                undoButton.setOnClickListener {
-                    service.sendCombinationKeyEvents(KeyEvent.KEYCODE_Z, ctrl = true)
+                layoutButton.setOnClickListener {
+                    windowManager.attachWindow(KeyboardWindow)
+                    (windowManager.getEssentialWindow(KeyboardWindow) as? KeyboardWindow)
+                        ?.ericToggleChineseLayout()
                 }
-                redoButton.setOnClickListener {
-                    service.sendCombinationKeyEvents(KeyEvent.KEYCODE_Z, ctrl = true, shift = true)
+                voiceButton.setOnClickListener {
+                    if (voiceInputSubtype != null) {
+                        switchToVoiceInputCallback.onClick(it)
+                    } else {
+                        android.widget.Toast.makeText(
+                            context, R.string.eric_voice_unavailable, android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
                 cursorMoveButton.setOnClickListener {
                     windowManager.attachWindow(TextEditingWindow())
                 }
-                clipboardButton.setOnClickListener {
-                    windowManager.attachWindow(ClipboardWindow())
+                phraseButton.setOnClickListener {
+                    windowManager.attachWindow(org.fcitx.fcitx5.android.input.eric.EricPhraseWindow())
                 }
-                moreButton.setOnClickListener {
-                    windowManager.attachWindow(StatusAreaWindow())
+                emojiButton.setOnClickListener {
+                    windowManager.attachWindow(org.fcitx.fcitx5.android.input.eric.EricExpressionWindow())
                 }
             }
             clipboardUi.suggestionView.apply {
                 setOnClickListener {
+                    ericOtpCode?.let { code ->
+                        service.commitText(code.code)
+                        org.fcitx.fcitx5.android.data.eric.EricOtp.markUsed()
+                        return@setOnClickListener
+                    }
+                    ericUndoText?.let { text ->
+                        service.commitText(text)
+                        org.fcitx.fcitx5.android.input.eric.EricUndo.clear()
+                        return@setOnClickListener
+                    }
                     ClipboardManager.lastEntry?.let {
                         service.commitText(it.text)
                     }
@@ -318,6 +370,11 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                     evalIdleUiState()
                 }
                 setOnLongClickListener {
+                    if (ericOtpCode != null) {
+                        // 长按验证码：不用了，收起
+                        org.fcitx.fcitx5.android.data.eric.EricOtp.markUsed()
+                        return@setOnLongClickListener true
+                    }
                     ClipboardManager.lastEntry?.let {
                         AppUtil.launchClipboardEdit(context, it.id, true)
                     }
@@ -409,9 +466,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
 
     override val view by lazy {
         ViewAnimator(context).apply {
-            backgroundColor =
-                if (ThemeManager.prefs.keyBorder.getValue()) Color.TRANSPARENT
-                else theme.barColor
+            // Eric输入法：工具栏 / 候选栏始终用 barColor（浅色主题是白底），和键盘区分开
+            backgroundColor = theme.barColor
             add(idleUi.root, lParams(matchParent, matchParent))
             add(candidateUi.root, lParams(matchParent, matchParent))
             add(titleUi.root, lParams(matchParent, matchParent))
@@ -427,11 +483,16 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             }
         }
         ClipboardManager.addOnUpdateListener(onClipboardUpdateListener)
+        org.fcitx.fcitx5.android.data.eric.EricOtp.addListener(ericOtpListener)
+        org.fcitx.fcitx5.android.input.eric.EricUndo.addListener(ericUndoListener)
         clipboardSuggestion.registerOnChangeListener(onClipboardSuggestionUpdateListener)
         clipboardItemTimeout.registerOnChangeListener(onClipboardTimeoutUpdateListener)
     }
 
     override fun onStartInput(info: EditorInfo, capFlags: CapabilityFlags) {
+        // 换了输入框，撤销删除就没有意义了
+        org.fcitx.fcitx5.android.input.eric.EricUndo.clear()
+        ericRefreshOtp()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             idleUi.privateMode(info.imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
         }
@@ -444,10 +505,9 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         voiceInputSubtype = InputMethodUtil.findVoiceSubtype(preferredVoiceInput)
         val shouldShowVoiceInput =
             showVoiceInputButton && voiceInputSubtype != null && !capFlags.has(CapabilityFlag.Password)
-        idleUi.setHideKeyboardIsVoiceInput(
-            shouldShowVoiceInput,
-            if (shouldShowVoiceInput) switchToVoiceInputCallback else hideKeyboardCallback
-        )
+        // Eric输入法：语音按钮固定在工具栏中间，右侧始终是收起键盘
+        idleUi.setHideKeyboardIsVoiceInput(false, hideKeyboardCallback)
+        idleUi.buttonsUi.voiceButton.alpha = if (shouldShowVoiceInput) 1f else 0.4f
         evalIdleUiState()
     }
 

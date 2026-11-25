@@ -95,7 +95,20 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
         enabledPref.registerOnChangeListener(enabledListener)
         limitListener.onChange(limitPref.key, limitPref.getValue())
         limitPref.registerOnChangeListener(limitListener)
-        launch { updateItemCount() }
+        launch {
+            // Eric输入法 v0.3：启动时清掉过期的未置顶条目
+            ericRemoveExpired()
+            updateItemCount()
+        }
+    }
+
+    /** Eric输入法 v0.3：未置顶的条目超过 N 天自动清理（N 在「效率工具与布局」里设，0 表示不清理） */
+    private suspend fun ericRemoveExpired() {
+        val days = org.fcitx.fcitx5.android.data.eric.EricTools.clipboardExpireDays
+        if (days <= 0) return
+        runCatching {
+            clbDao.markUnpinnedAsDeletedEarlierThan(System.currentTimeMillis() - days * 24L * 3600_000L)
+        }.onFailure { Timber.w("Eric: failed to remove expired clipboard entries: $it") }
     }
 
     suspend fun get(id: Int) = clbDao.get(id)
@@ -204,6 +217,7 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
             // delete all unpinned before that, or delete all when limit <= 0
             clbDao.markUnpinnedAsDeletedEarlierThan(last?.timestamp ?: System.currentTimeMillis())
         }
+        ericRemoveExpired()
     }
 
 }

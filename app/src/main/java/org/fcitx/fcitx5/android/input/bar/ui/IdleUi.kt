@@ -64,18 +64,18 @@ class IdleUi(
         if (ctx.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_LTR) 1f else -1f
     }
 
+    // Eric输入法：左侧按钮改成 logo（打开功能菜单），不再旋转
     private val menuButtonRotation
-        get() = when {
-            inPrivate -> 0f
-            currentState == State.Toolbar -> 90f * translateDirection
-            else -> -90f * translateDirection
-        }
+        get() = 0f
 
-    val menuButton = ToolButton(ctx, R.drawable.ic_baseline_expand_more_24, theme).apply {
+    val menuButton = ToolButton(ctx, R.drawable.ic_eric_logo, theme).apply {
+        ButtonsBarUi.ericTintToolButton(this, theme)
         iconRotation = menuButtonRotation
     }
 
-    val hideKeyboardButton = ToolButton(ctx, R.drawable.ic_baseline_arrow_drop_down_24, theme)
+    val hideKeyboardButton = ToolButton(ctx, R.drawable.ic_eric_collapse, theme).apply {
+        ButtonsBarUi.ericTintToolButton(this, theme)
+    }
 
     val emptyBar = Space(ctx)
 
@@ -146,15 +146,14 @@ class IdleUi(
     private fun updateMenuButtonIcon() {
         menuButton.setIcon(
             if (inPrivate) R.drawable.ic_view_private
-            else R.drawable.ic_baseline_expand_more_24
+            else R.drawable.ic_eric_logo
         )
     }
 
     private fun updateMenuButtonContentDescription() {
         menuButton.contentDescription = when {
             inPrivate -> ctx.getString(R.string.private_mode)
-            currentState == State.Toolbar -> ctx.getString(R.string.hide_toolbar)
-            else -> ctx.getString(R.string.expand_toolbar)
+            else -> ctx.getString(R.string.eric_menu)
         }
     }
 
@@ -172,13 +171,9 @@ class IdleUi(
     }
 
     fun setHideKeyboardIsVoiceInput(isVoiceInput: Boolean, callback: View.OnClickListener) {
-        if (isVoiceInput) {
-            hideKeyboardButton.setIcon(R.drawable.ic_baseline_keyboard_voice_24)
-            hideKeyboardButton.contentDescription = ctx.getString(R.string.switch_to_voice_input)
-        } else {
-            hideKeyboardButton.setIcon(R.drawable.ic_baseline_arrow_drop_down_24)
-            hideKeyboardButton.contentDescription = ctx.getString(R.string.hide_keyboard)
-        }
+        // Eric输入法：语音按钮在工具栏中间，这里始终是收起键盘
+        hideKeyboardButton.setIcon(R.drawable.ic_eric_collapse)
+        hideKeyboardButton.contentDescription = ctx.getString(R.string.hide_keyboard)
         hideKeyboardButton.setOnClickListener(callback)
     }
 

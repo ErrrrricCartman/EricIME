@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Eric输入法：自适应图标的底色，取图片背景的深灰 -->
+    <color name="eric_icon_background">#4A4F4D</color>
+
+    <!-- v0.3：设置界面配色（深色值在 values-night/eric_colors.xml） -->
+    <color name="eric_accent">#3D7BF7</color>
+    <color name="eric_surface">#FFFFFF</color>
+    <color name="eric_background">#F4F6F9</color>
+    <color name="eric_text">#1F2329</color>
+    <color name="eric_text_secondary">#6B7280</color>
+</resources>

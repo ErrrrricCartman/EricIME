@@ -145,13 +145,13 @@ abstract class BaseKeyboard(
             is KeyDef.Appearance.Image -> ImageKeyView(context, theme, def.appearance)
         }.apply {
             soundEffect = when (def) {
-                is SpaceKey -> InputFeedbacks.SoundEffect.SpaceBar
+                is SpaceKey, is EricSpaceKey -> InputFeedbacks.SoundEffect.SpaceBar
                 is MiniSpaceKey -> InputFeedbacks.SoundEffect.SpaceBar
-                is BackspaceKey -> InputFeedbacks.SoundEffect.Delete
+                is BackspaceKey, is EricBackspaceKey -> InputFeedbacks.SoundEffect.Delete
                 is ReturnKey -> InputFeedbacks.SoundEffect.Return
                 else -> InputFeedbacks.SoundEffect.Standard
             }
-            if (def is SpaceKey) {
+            if (def is SpaceKey || def is EricSpaceKey) {
                 spaceKeys.add(this)
                 swipeEnabled = spaceSwipeMoveCursor.getValue()
                 swipeRepeatEnabled = true
@@ -175,7 +175,7 @@ abstract class BaseKeyboard(
                         else -> false
                     }
                 }
-            } else if (def is BackspaceKey) {
+            } else if (def is BackspaceKey || def is EricBackspaceKey) {
                 swipeEnabled = true
                 swipeRepeatEnabled = true
                 swipeThresholdX = selectionSwipeThreshold

@@ -40,7 +40,10 @@ import splitties.views.imageDrawable
 
 class StatusAreaEntryUi(override val ctx: Context, private val theme: Theme) : Ui {
 
-    private val bkgDrawable = ShapeDrawable(OvalShape())
+    // Eric输入法 v0.3：功能菜单的图标底改成圆角方块，和键盘按键一个风格
+    private val bkgDrawable = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = ctx.resources.displayMetrics.density * 14
+    }
 
     val bkg = frameLayout {
         background = bkgDrawable
@@ -98,8 +101,10 @@ class StatusAreaEntryUi(override val ctx: Context, private val theme: Theme) : U
         if (entry.icon != 0) {
             icon.visibility = View.VISIBLE
             textIcon.visibility = View.GONE
-            icon.imageDrawable = ctx.drawable(entry.icon)!!.apply {
-                setTint(contentColor)
+            icon.imageDrawable = ctx.drawable(entry.icon)!!.mutate().apply {
+                setTint(if (entry.active) contentColor else theme.altKeyTextColor)
+                // 上游图标是实心的，缩小一点显得轻一些
+                setBounds(0, 0, (ctx.resources.displayMetrics.density * 22).toInt(), (ctx.resources.displayMetrics.density * 22).toInt())
             }
         } else {
             icon.visibility = View.GONE
@@ -107,8 +112,9 @@ class StatusAreaEntryUi(override val ctx: Context, private val theme: Theme) : U
             textIcon.text = getFirstCharacter(entry.label)
             textIcon.setTextColor(contentColor)
         }
-        bkgDrawable.paint.color =
+        bkgDrawable.setColor(
             if (entry.active) theme.genericActiveBackgroundColor else theme.keyBackgroundColor
+        )
         label.text = entry.label
     }
 

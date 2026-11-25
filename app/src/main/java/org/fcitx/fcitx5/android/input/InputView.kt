@@ -7,6 +7,7 @@ package org.fcitx.fcitx5.android.input
 
 import android.annotation.SuppressLint
 import android.content.res.Configuration
+import org.fcitx.fcitx5.android.R
 import android.graphics.Point
 import android.os.Build
 import android.view.View
@@ -83,12 +84,49 @@ class InputView(
     private val placeholderOnClickListener = OnClickListener { }
 
     // use clickable view as padding, so MotionEvent can be split to padding view and keyboard view
-    private val leftPaddingSpace = view(::View) {
-        setOnClickListener(placeholderOnClickListener)
+    // Eric输入法 v0.3：单手模式时左右空白处显示「换边」图标，点一下换到另一侧，长按退出单手模式
+    private val leftPaddingSpace = view(::ImageView) {
+        setOnClickListener { if (!ericOneHandedTap()) placeholderOnClickListener.onClick(it) }
+        setOnLongClickListener { ericOneHandedExit() }
+        scaleType = ImageView.ScaleType.CENTER
     }
-    private val rightPaddingSpace = view(::View) {
-        setOnClickListener(placeholderOnClickListener)
+    private val rightPaddingSpace = view(::ImageView) {
+        setOnClickListener { if (!ericOneHandedTap()) placeholderOnClickListener.onClick(it) }
+        setOnLongClickListener { ericOneHandedExit() }
+        scaleType = ImageView.ScaleType.CENTER
     }
+
+    private fun ericOneHandedTap(): Boolean {
+        val mode = org.fcitx.fcitx5.android.data.eric.EricTools.oneHanded
+        if (mode == org.fcitx.fcitx5.android.data.eric.EricTools.OneHanded.Off) return false
+        org.fcitx.fcitx5.android.data.eric.EricTools.oneHanded =
+            if (mode == org.fcitx.fcitx5.android.data.eric.EricTools.OneHanded.Left)
+                org.fcitx.fcitx5.android.data.eric.EricTools.OneHanded.Right
+            else org.fcitx.fcitx5.android.data.eric.EricTools.OneHanded.Left
+        updateKeyboardSize()
+        return true
+    }
+
+    private fun ericOneHandedExit(): Boolean {
+        if (org.fcitx.fcitx5.android.data.eric.EricTools.oneHanded ==
+            org.fcitx.fcitx5.android.data.eric.EricTools.OneHanded.Off
+        ) return false
+        org.fcitx.fcitx5.android.data.eric.EricTools.oneHanded =
+            org.fcitx.fcitx5.android.data.eric.EricTools.OneHanded.Off
+        updateKeyboardSize()
+        return true
+    }
+
+    /** 单手模式下键盘一侧空出来的宽度（竖屏才生效） */
+    private val ericOneHandedExtraPx: Int
+        get() {
+            if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return 0
+            if (org.fcitx.fcitx5.android.data.eric.EricTools.oneHanded ==
+                org.fcitx.fcitx5.android.data.eric.EricTools.OneHanded.Off
+            ) return 0
+            return (resources.displayMetrics.widthPixels *
+                    (1f - org.fcitx.fcitx5.android.data.eric.EricTools.ONE_HANDED_WIDTH)).toInt()
+        }
     private val bottomPaddingSpace = view(::View) {
         // height as keyboardBottomPadding
         // bottomMargin as WindowInsets (Navigation Bar) offset
@@ -280,6 +318,8 @@ class InputView(
         advancedPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
     }
 
+    fun ericUpdateKeyboardSize() = updateKeyboardSize()
+
     private fun updateKeyboardSize() {
         windowManager.view.updateLayoutParams {
             height = keyboardHeightPx
@@ -288,7 +328,16 @@ class InputView(
             height = keyboardBottomPaddingPx
         }
         val sidePadding = keyboardSidePaddingPx
-        if (sidePadding == 0) {
+        val extra = ericOneHandedExtraPx
+        val oneHanded = org.fcitx.fcitx5.android.data.eric.EricTools.oneHanded
+        val leftPad = sidePadding + if (oneHanded == org.fcitx.fcitx5.android.data.eric.EricTools.OneHanded.Right) extra else 0
+        val rightPad = sidePadding + if (oneHanded == org.fcitx.fcitx5.android.data.eric.EricTools.OneHanded.Left) extra else 0
+        val swapIcon = if (extra > 0) R.drawable.ic_eric_swap else 0
+        leftPaddingSpace.setImageResource(if (leftPad > sidePadding) swapIcon else 0)
+        rightPaddingSpace.setImageResource(if (rightPad > sidePadding) swapIcon else 0)
+        leftPaddingSpace.imageTintList = android.content.res.ColorStateList.valueOf(theme.candidateCommentColor)
+        rightPaddingSpace.imageTintList = android.content.res.ColorStateList.valueOf(theme.candidateCommentColor)
+        if (leftPad == 0 && rightPad == 0) {
             // hide side padding space views when unnecessary
             leftPaddingSpace.visibility = GONE
             rightPaddingSpace.visibility = GONE
@@ -302,10 +351,10 @@ class InputView(
             leftPaddingSpace.visibility = VISIBLE
             rightPaddingSpace.visibility = VISIBLE
             leftPaddingSpace.updateLayoutParams {
-                width = sidePadding
+                width = leftPad
             }
             rightPaddingSpace.updateLayoutParams {
-                width = sidePadding
+                width = rightPad
             }
             windowManager.view.updateLayoutParams<LayoutParams> {
                 startToStart = unset

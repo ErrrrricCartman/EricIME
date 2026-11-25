@@ -39,6 +39,10 @@ object AppUtil {
     fun launchMainToInputMethodList(context: Context) =
         launchMainToDest(context, SettingsRoute.InputMethodList)
 
+    /** Eric输入法 v0.3：从常用语面板打开「快捷短语与常用语」设置 */
+    fun launchMainToEricPhrases(context: Context) =
+        launchMainToDest(context, SettingsRoute.EricPhrases)
+
     fun launchMainToThemeList(context: Context) =
         launchMainToDest(context, SettingsRoute.Theme)
 

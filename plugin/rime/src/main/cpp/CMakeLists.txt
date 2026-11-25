@@ -55,14 +55,34 @@ install(FILES
         "rime-ice/symbols_v.yaml"
         "rime-ice/symbols_caps_v.yaml"
         "rime-ice/custom_phrase.txt"
+        # v0.2：9 键方案、日语假名方案
+        "rime-ice/t9.schema.yaml"
+        "eric/custom_phrase_t9.txt"
+        "eric/jp_kana.schema.yaml"
+        "eric/jp_kana.dict.yaml"
         DESTINATION "${FCITX_INSTALL_DATADIR}/rime-data"
+        COMPONENT prebuilt-assets
+        )
+install(FILES
+        "eric/eric_katakana.lua"
+        # v0.3：最近选过的候选排第一
+        "eric/eric_recent.lua"
+        "eric/eric_phrase.lua"
+        DESTINATION "${FCITX_INSTALL_DATADIR}/rime-data/lua"
         COMPONENT prebuilt-assets
         )
 install(DIRECTORY
         "rime-ice/cn_dicts"
         "rime-ice/en_dicts"
         "rime-ice/lua"
-        "rime-ice/opencc"
         DESTINATION "${FCITX_INSTALL_DATADIR}/rime-data"
+        COMPONENT prebuilt-assets
+        )
+# 雾凇的 emoji 等 OpenCC 配置放进 usr/share/opencc。
+# rime-data/opencc 是指向 usr/share/opencc 的软链接，同步数据时会先删掉这个路径再建链接，
+# 如果装在 rime-data/opencc 下会被整个删掉（v0.1 的 emoji 候选因此不生效）。
+install(DIRECTORY
+        "rime-ice/opencc/"
+        DESTINATION "${FCITX_INSTALL_DATADIR}/opencc"
         COMPONENT prebuilt-assets
         )

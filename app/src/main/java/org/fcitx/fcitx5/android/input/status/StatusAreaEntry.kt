@@ -20,7 +20,9 @@ sealed class StatusAreaEntry(
             InputMethod,
             ReloadConfig,
             Keyboard,
-            ThemeList
+            ThemeList,
+            /** Eric输入法：工具栏改版后剪贴板入口移到这里 */
+            Clipboard
         }
     }
 

@@ -16,7 +16,9 @@ import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.keyboard.CustomGestureView
 import splitties.dimensions.dp
 import splitties.resources.drawable
+import splitties.views.dsl.constraintlayout.below
 import splitties.views.dsl.constraintlayout.bottomOfParent
+import splitties.views.dsl.constraintlayout.topOfParent
 import splitties.views.dsl.constraintlayout.centerVertically
 import splitties.views.dsl.constraintlayout.constraintLayout
 import splitties.views.dsl.constraintlayout.endOfParent
@@ -36,26 +38,38 @@ class ClipboardEntryUi(override val ctx: Context, private val theme: Theme, radi
     val textView = textView {
         minLines = 1
         maxLines = 4
-        textSize = 14f
-        setPaddingDp(8, 4, 8, 4)
+        textSize = 15f
+        // Eric输入法 v0.3：卡片留白大一些，底部留出时间
+        setPaddingDp(12, 10, 12, 2)
         ellipsize = TextUtils.TruncateAt.END
         setTextColor(theme.keyTextColor)
     }
 
+    /** Eric输入法 v0.3：复制时间（刚刚、5 分钟前、昨天 14:20） */
+    val timeView = textView {
+        textSize = 11f
+        setPaddingDp(12, 0, 12, 8)
+        setTextColor(theme.candidateCommentColor)
+    }
+
     val pin = imageView {
         imageDrawable = drawable(R.drawable.ic_baseline_push_pin_24)!!.apply {
-            setTint(theme.altKeyTextColor)
-            setAlpha(0.3f)
+            // Eric输入法 v0.3：置顶标记用强调色，一眼能看出来
+            setTint(theme.genericActiveBackgroundColor)
         }
     }
 
     val layout = constraintLayout {
         add(textView, lParams(matchParent, wrapContent) {
-            centerVertically()
+            topOfParent()
         })
-        add(pin, lParams(dp(12), dp(12)) {
-            bottomOfParent(dp(2))
-            endOfParent(dp(2))
+        add(timeView, lParams(matchParent, wrapContent) {
+            below(textView)
+            bottomOfParent()
+        })
+        add(pin, lParams(dp(14), dp(14)) {
+            bottomOfParent(dp(8))
+            endOfParent(dp(10))
         })
     }
 
@@ -76,8 +90,25 @@ class ClipboardEntryUi(override val ctx: Context, private val theme: Theme, radi
         add(layout, lParams(matchParent, matchParent))
     }
 
-    fun setEntry(text: String, pinned: Boolean) {
+    fun setEntry(text: String, pinned: Boolean, timestamp: Long = -1L) {
         textView.text = text
         pin.visibility = if (pinned) View.VISIBLE else View.GONE
+        timeView.text = if (timestamp > 0) ericRelativeTime(timestamp) else ""
+    }
+
+    private fun ericRelativeTime(t: Long): String {
+        val diff = System.currentTimeMillis() - t
+        val min = diff / 60_000L
+        val cal = java.util.Calendar.getInstance()
+        val today = cal.apply { timeInMillis = System.currentTimeMillis() }.get(java.util.Calendar.DAY_OF_YEAR)
+        val day = java.util.Calendar.getInstance().apply { timeInMillis = t }
+        val hm = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(t))
+        return when {
+            min < 1 -> "刚刚"
+            min < 60 -> "${min} 分钟前"
+            day.get(java.util.Calendar.DAY_OF_YEAR) == today && diff < 86_400_000L -> "今天 $hm"
+            diff < 2 * 86_400_000L -> "昨天 $hm"
+            else -> java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.getDefault()).format(java.util.Date(t))
+        }
     }
 }

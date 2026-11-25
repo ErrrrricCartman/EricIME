@@ -34,7 +34,10 @@ abstract class GridPagingCandidateViewAdapter(theme: Theme) : PagingCandidateVie
 
     fun measureWidth(position: Int): Float {
         val candidate = getItem(position) ?: return 0f
-        return measuredWidths[candidate.textWithComment()]
+        // Eric输入法：9 键不显示拼音注释，按纯文字算宽度
+        val key = if (org.fcitx.fcitx5.android.input.keyboard.EricT9.hideComment) candidate.text
+        else candidate.textWithComment()
+        return measuredWidths[key]
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CandidateViewHolder {

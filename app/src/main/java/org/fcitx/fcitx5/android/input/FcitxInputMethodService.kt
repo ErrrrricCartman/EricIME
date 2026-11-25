@@ -183,6 +183,18 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         replaceCandidateView(ThemeManager.activeTheme)
     }
 
+    /** Eric输入法 v0.3：数字行要重建键盘；单手模式只需要重新排版 */
+    @Keep
+    private val ericToolsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        when (key) {
+            "number_row" -> replaceInputView(ThemeManager.activeTheme)
+            "one_handed" -> inputView?.ericUpdateKeyboardSize()
+            "otp" -> if (org.fcitx.fcitx5.android.data.eric.EricTools.otpEnabled)
+                org.fcitx.fcitx5.android.data.eric.EricOtp.startObserving(this)
+            else org.fcitx.fcitx5.android.data.eric.EricOtp.stopObserving(this)
+        }
+    }
+
     @Keep
     private val onThemeChangeListener = ThemeManager.OnThemeChangeListener {
         replaceInputViews(it)
@@ -219,6 +231,9 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
         prefs.candidates.registerOnChangeListener(recreateCandidatesViewListener)
         ThemeManager.addOnChangedListener(onThemeChangeListener)
+        org.fcitx.fcitx5.android.data.eric.EricTools.registerListener(ericToolsListener)
+        // v0.3：验证码一键填（没开或没有短信权限时不做任何事）
+        org.fcitx.fcitx5.android.data.eric.EricOtp.startObserving(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             postFcitxJob {
                 SubtypeManager.syncWith(enabledIme())
@@ -759,7 +774,26 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 focus(true)
             }
             ericGuardPasswordField(isPasswordField)
+            if (!isPasswordField && !isNullType) ericApplyAppLanguage(attribute.packageName ?: "")
         }
+    }
+
+    /**
+     * Eric输入法 v0.3：按 App 记忆中英文。切到另一个 App 时，换成用户上次在这个 App 里手动选的语言
+     * （记录在 [org.fcitx.fcitx5.android.data.eric.EricTools]，由中/英键写入）；同一个 App 里换输入框不动。
+     */
+    private var ericLastPackage = ""
+
+    private suspend fun FcitxAPI.ericApplyAppLanguage(pkg: String) {
+        if (pkg == ericLastPackage || pkg.isEmpty()) return
+        ericLastPackage = pkg
+        if (!org.fcitx.fcitx5.android.data.eric.EricTools.perAppLanguage) return
+        val target = when (org.fcitx.fcitx5.android.data.eric.EricTools.appLanguage(pkg)) {
+            "zh" -> org.fcitx.fcitx5.android.input.keyboard.ERIC_IME_RIME
+            "en" -> org.fcitx.fcitx5.android.input.keyboard.ERIC_IME_ENGLISH
+            else -> return
+        }
+        if (currentIme().uniqueName != target) activateIme(target)
     }
 
     /**
@@ -787,6 +821,13 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         Timber.d("onStartInputView: restarting=$restarting")
+        // v0.3：键盘弹出时看一眼短信收件箱里有没有新的验证码
+        if (org.fcitx.fcitx5.android.data.eric.EricTools.otpEnabled) {
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                org.fcitx.fcitx5.android.data.eric.EricOtp.startObserving(this@FcitxInputMethodService)
+                org.fcitx.fcitx5.android.data.eric.EricOtp.checkInbox(this@FcitxInputMethodService)
+            }
+        }
         postFcitxJob {
             focus(true)
         }
@@ -1119,6 +1160,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
         prefs.candidates.unregisterOnChangeListener(recreateCandidatesViewListener)
         ThemeManager.removeOnChangedListener(onThemeChangeListener)
+        org.fcitx.fcitx5.android.data.eric.EricTools.unregisterListener(ericToolsListener)
+        org.fcitx.fcitx5.android.data.eric.EricOtp.stopObserving(this)
         super.onDestroy()
         // Fcitx might be used in super.onDestroy()
         FcitxDaemon.disconnect(javaClass.name)
