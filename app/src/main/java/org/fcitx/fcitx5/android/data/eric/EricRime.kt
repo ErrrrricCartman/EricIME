@@ -129,8 +129,11 @@ object EricRime {
      * 同时挂上「最近选过的排第一」过滤器。
      */
     fun writeFuzzyPatch() {
+        val cells = EricCells.hasDict()
         val fuzzyRules = Fuzzy.entries.filter { isFuzzyEnabled(it) }.flatMap { it.rules }
         val rules = (fuzzyRules + if (correctionEnabled) correctionRules else emptyList()).distinct()
+        val t9Algebra = fuzzyRules.distinct() + t9BaseAlgebra
+        writeHelperSchemas(t9Algebra, cells)
         // 全拼：追加到雾凇规则末尾
         File(userDir, "$SCHEMA_ID.custom.yaml").writeText(buildString {
             appendLine(GENERATED_HEADER)
@@ -144,24 +147,106 @@ object EricRime {
             appendLine("    - \"$RECENT_FILTER\"")
             appendLine("  \"engine/translators/+\":")
             appendLine("    - \"$PHRASE_TRANSLATOR\"")
+            if (cells) appendLine("    - \"script_translator@eric_cells\"")
+            if (cells) {
+                // 额外的词典要挂在「依赖方案」上才会被部署编译（雾凇的英文词库 melt_eng 也是这样）
+                appendLine("  \"schema/dependencies/+\":")
+                appendLine("    - eric_cells")
+                appendCellsNode(prism = null)
+            }
         })
         // 9 键：模糊音放在数字映射之前（9 键方案自带了纠错规则）
         File(userDir, "$T9_SCHEMA_ID.custom.yaml").writeText(buildString {
             appendLine(GENERATED_HEADER)
             appendLine("patch:")
             appendLine("  \"speller/algebra\":")
-            (fuzzyRules.distinct() + t9BaseAlgebra).forEach { appendLine("    - \"$it\"") }
+            t9Algebra.forEach { appendLine("    - \"$it\"") }
             // v0.3：保留候选的拼音注释（雾凇 t9 默认如此）。键盘用它把预编辑的数字显示成拼音、
             // 给候选置顶找拼音编码；候选栏里不显示这个注释（见 EricT9.hideComment）
+            // v1.1：拼音栏点选 / 删除键撤销点选在 Rime 里直接改输入串（放在最前面，先于 Rime 自己的退格处理）
+            appendLine("  \"engine/processors/@before 0\": \"$T9_EDIT\"")
             appendLine("  \"engine/filters/+\":")
             appendLine("    - \"$RECENT_FILTER\"")
+            appendLine("    - \"$T9_ORDER\"")
             appendLine("  \"engine/translators/+\":")
             appendLine("    - \"$PHRASE_TRANSLATOR\"")
+            appendLine("    - \"$T9_TAIL\"")
+            if (cells) appendLine("    - \"script_translator@eric_cells\"")
+            if (cells) {
+                appendLine("  \"schema/dependencies/+\":")
+                appendLine("    - eric_cells_t9")
+            }
+            // 9 键的拼写规则不同，细胞词库的 prism 要单独起名，不能和全拼共用
+            if (cells) appendCellsNode(prism = "eric_cells_t9")
         })
     }
 
+    /** v1.0：9 键最后一个音节只打声母时补出整词（926943646 → 验证码），见 rime-data/lua/eric_t9tail.lua */
+    private const val T9_TAIL = "lua_translator@*eric_t9tail"
+
+    /** v1.1：9 键拼音栏点选 / 撤销（rime-data/lua/eric_t9edit.lua），键盘用 F35 包住命令发过来 */
+    private const val T9_EDIT = "lua_processor@*eric_t9edit"
+
+    /** v1.1：第一个候选和拼音栏第一项一致（按一个 3 先出 d 的字），见 rime-data/lua/eric_t9order.lua */
+    private const val T9_ORDER = "lua_filter@*eric_t9order"
+
+    private const val T9_ALPHABET = "zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA9876543210="
+
+    /**
+     * 只为编译词典 / prism 存在的辅助方案（不在方案列表里，挂在 schema/dependencies 上）：
+         * - eric_cells / eric_cells_t9：细胞词库（含内置补充读音），全拼和 9 键各一份 prism
+     */
+    private fun writeHelperSchemas(t9Algebra: List<String>, cells: Boolean) {
+        fun t9Speller(extraFirst: List<String>) = buildString {
+            appendLine("speller:")
+            appendLine("  alphabet: $T9_ALPHABET")
+            appendLine("  initials: $T9_ALPHABET")
+            appendLine("  delimiter: \" '\"")
+            appendLine("  algebra:")
+            (extraFirst + t9Algebra).forEach { appendLine("    - \"$it\"") }
+        }
+        fun schema(id: String, name: String, body: String) {
+            File(userDir, "$id.schema.yaml").writeText(buildString {
+                appendLine("# 由 Eric输入法自动生成，手动修改会被覆盖")
+                appendLine("schema:")
+                appendLine("  schema_id: $id")
+                appendLine("  name: $name")
+                appendLine("  version: \"1\"")
+                appendLine("engine:")
+                appendLine("  translators:")
+                appendLine("    - script_translator")
+                append(body)
+            })
+        }
+        if (cells) {
+            schema("eric_cells", "Eric 细胞词库", buildString {
+                appendLine("speller:")
+                appendLine("  __include: rime_ice.schema.yaml:/speller")
+                appendLine("translator:")
+                appendLine("  dictionary: eric_cells")
+            })
+            schema("eric_cells_t9", "Eric 细胞词库（9 键）", t9Speller(emptyList()) + buildString {
+                appendLine("translator:")
+                appendLine("  dictionary: eric_cells")
+                appendLine("  prism: eric_cells_t9")
+            })
+        }
+    }
+
+    /** v1.0：细胞词库（见 [EricCells]）翻译器的配置，排序略低于雾凇主词库 */
+    private fun StringBuilder.appendCellsNode(prism: String?) {
+        appendLine("  eric_cells:")
+        appendLine("    dictionary: eric_cells")
+        if (prism != null) appendLine("    prism: $prism")
+        appendLine("    enable_user_dict: false")
+        appendLine("    enable_sentence: false")
+        appendLine("    enable_completion: false")
+        appendLine("    initial_quality: 1")
+        if (prism != null) appendLine("    spelling_hints: 50")
+    }
+
     /** 补丁和短语文件格式的版本。改了生成规则就加一，升级后会重新生成并部署一次 */
-    private const val PATCH_VERSION = 4
+    private const val PATCH_VERSION = 11
     private const val PREF_PATCH_VERSION = "patch_version"
 
     /** 启动时发现补丁要更新：fcitx 就绪后做一次完整部署（见 Fcitx.ericDeployMissingSchemas） */
@@ -173,7 +258,8 @@ object EricRime {
         runCatching {
             val version = prefs.getInt(PREF_PATCH_VERSION, 0)
             if (version != PATCH_VERSION || !File(userDir, "$T9_SCHEMA_ID.custom.yaml").exists()) {
-                writeFuzzyPatch()
+                // v1.0：补充读音词典（如「那」的 ne / nei）+ 细胞词库，写完会顺带生成补丁
+                EricCells.writeRimeDict()
                 writeCustomPhrase(loadWords())
                 prefs.edit().putInt(PREF_PATCH_VERSION, PATCH_VERSION).apply()
                 // 全新安装时 Rime 自己会做首次部署；升级的才需要主动部署

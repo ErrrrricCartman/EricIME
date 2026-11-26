@@ -57,8 +57,15 @@ class ToolButton(context: Context) : CustomGestureView(context) {
     }
 
     /** Eric输入法：工具栏图标单独设色 */
-    fun setIconTint(tint: ColorStateList) {
+    fun setIconTint(tint: ColorStateList?) {
         image.imageTintList = tint
+    }
+
+    /** Eric输入法 v1.0：彩色图片（如左上角的 Eric 头像），不着色、留更少的边距 */
+    fun ericSetImage(@DrawableRes icon: Int, paddingDp: Int) {
+        image.imageTintList = null
+        image.imageResource = icon
+        image.padding = dp(paddingDp)
     }
 
     fun setPressHighlightColor(@ColorInt color: Int) {

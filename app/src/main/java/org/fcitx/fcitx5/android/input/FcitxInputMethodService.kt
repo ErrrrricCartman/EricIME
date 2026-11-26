@@ -226,6 +226,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             }
         }
         pkgNameCache = PackageNameCache(this)
+        org.fcitx.fcitx5.android.input.eric.EricHost.service = this
         recreateInputViewPrefs.forEach {
             it.registerOnChangeListener(recreateInputViewListener)
         }
@@ -366,6 +367,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     private fun handleBackspaceKey() {
+        // Eric输入法 v0.3.1：输入条（剪贴板搜索、输入翻译）打开时，删除键删输入条里的字
+        if (org.fcitx.fcitx5.android.input.eric.EricInputBar.active) {
+            org.fcitx.fcitx5.android.input.eric.EricInputBar.backspace()
+            return
+        }
         val lastSelection = selection.latest
         if (lastSelection.isNotEmpty()) {
             selection.predict(lastSelection.start)
@@ -397,6 +403,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     private fun handleReturnKey() {
+        if (org.fcitx.fcitx5.android.input.eric.EricInputBar.active) {
+            org.fcitx.fcitx5.android.input.eric.EricInputBar.enter()
+            return
+        }
         currentInputEditorInfo.run {
             if (inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_NULL ||
                 imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_ENTER_ACTION)
@@ -437,7 +447,32 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     fun commitText(text: String, cursor: Int = -1) {
+        // Eric输入法 v0.3.1：输入条打开时，打出来的字进输入条，不进 App
+        if (org.fcitx.fcitx5.android.input.eric.EricInputBar.active) {
+            org.fcitx.fcitx5.android.input.eric.EricInputBar.type(text)
+            return
+        }
         val ic = currentInputConnection ?: return
+        // Eric输入法 v1.0：成对符号（设置 → 效率工具与布局）
+        if (cursor == -1 && text.length == 1 && composing.isEmpty() &&
+            org.fcitx.fcitx5.android.data.eric.EricTools.autoPair
+        ) {
+            val close = org.fcitx.fcitx5.android.data.eric.EricTools.pairOf[text]
+            val sel = selection.latest
+            if (close != null && sel.isEmpty()) {
+                commitText(text + close, 1)
+                return
+            }
+            // 打右半边时，光标后面正好是它：跳过去，不再多打一个
+            if (text in org.fcitx.fcitx5.android.data.eric.EricTools.pairClosers && sel.isEmpty() &&
+                ic.getTextAfterCursor(1, 0)?.toString() == text
+            ) {
+                val target = sel.start + 1
+                selection.predict(target)
+                ic.setSelection(target, target)
+                return
+            }
+        }
         // when composing text equals commit content, finish composing text as-is
         if (composing.isNotEmpty() && composingText.toString() == text) {
             val c = if (cursor == -1) text.length else cursor
@@ -620,6 +655,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                 contentTopInsets = inputViewLocation[1]
                 visibleTopInsets = inputViewLocation[1]
                 touchableInsets = Insets.TOUCHABLE_INSETS_VISIBLE
+                // Eric输入法 v1.0：预编辑小条在键盘上方，要单独加进可点击区域（点它放大、移动光标）
+                org.fcitx.fcitx5.android.input.preedit.EricPreeditTouch.applyInsets(
+                    this, inputViewLocation[1], contentView.width, contentView.height
+                )
             }
         } else {
             val n = decorView.findViewById<View>(android.R.id.navigationBarBackground)?.height ?: 0
@@ -758,6 +797,14 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
                         attribute.inputType and InputType.TYPE_MASK_VARIATION == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) ||
                 (attribute.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER &&
                         attribute.inputType and InputType.TYPE_MASK_VARIATION == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+        // Eric输入法：换了输入框，取消输入条和语音 / AI 预览，之后到达的旧结果直接丢弃
+        org.fcitx.fcitx5.android.input.eric.EricHost.isPassword = isPasswordField
+        if (org.fcitx.fcitx5.android.input.eric.EricHost.onStartInput(
+                attribute.packageName, attribute.fieldId, attribute.inputType, restarting
+            )
+        ) {
+            org.fcitx.fcitx5.android.input.eric.EricStrip.cancelAll()
+        }
         // wait until InputContext created/activated
         postFcitxJob {
             if (restarting) {
@@ -931,6 +978,11 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         newComposingEnd: Int,
         updateIndex: Int
     ) {
+        // 输入条打开时，App 里的光标变化（比如译文刷新）不能重置正在打的拼音
+        if (org.fcitx.fcitx5.android.input.eric.EricInputBar.active) {
+            selection.resetTo(newSelStart, newSelEnd)
+            return
+        }
         if (selection.consume(newSelStart, newSelEnd)) {
             // try restore composing range in case it was dropped by InputFilter
             // but only when prediction matches, since InputFilter can also change editor content
@@ -991,6 +1043,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     // because of https://android.googlesource.com/platform/frameworks/base.git/+/refs/tags/android-11.0.0_r45/core/java/android/view/inputmethod/BaseInputConnection.java#851
     // it's not possible to set cursor inside composing text
     private fun updateComposingText(text: FormattedText) {
+        // 输入条打开时，拼音只显示在键盘上方，不写进 App（App 里可能正显示着译文）
+        if (org.fcitx.fcitx5.android.input.eric.EricInputBar.active) return
         val ic = currentInputConnection ?: return
         val lastSelection = selection.latest
         ic.beginBatchEdit()
@@ -1120,6 +1174,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         Timber.d("onFinishInputView: finishingInput=$finishingInput")
+        // Eric输入法：键盘收起时取消输入条、录音和预览（翻译的未上屏译文会被清掉）
+        org.fcitx.fcitx5.android.input.eric.EricStrip.cancelAll()
         decorLocationUpdated = false
         inputDeviceMgr.onFinishInputView()
         currentInputConnection?.apply {
@@ -1136,6 +1192,8 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
 
     override fun onFinishInput() {
         Timber.d("onFinishInput")
+        // Eric输入法：离开这个输入框前取消输入条和预览（翻译的未上屏译文从这个框里清掉）
+        org.fcitx.fcitx5.android.input.eric.EricStrip.cancelAll()
         postFcitxJob {
             focus(false)
         }

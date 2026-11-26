@@ -93,6 +93,9 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
             when (it.act) {
                 ExpandedCandidateLayout.Keyboard.UpBtnLabel -> prevPage()
                 ExpandedCandidateLayout.Keyboard.DownBtnLabel -> nextPage()
+                // Eric输入法 v1.0：「返回」回到键盘，「单字」只看单字
+                ExpandedCandidateLayout.Keyboard.BackBtnLabel -> windowManager.attachWindow(KeyboardWindow)
+                ExpandedCandidateLayout.Keyboard.CharBtnLabel -> ericOnCharToggle()
             }
         } else {
             commonKeyActionListener.listener.onKeyAction(it, source)
@@ -139,15 +142,26 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
                 enablePlaceholders = false
             ),
             pagingSourceFactory = {
-                CandidatesPagingSource(
-                    fcitx,
-                    total = horizontalCandidate.adapter.total,
-                    offset = adapter.offset
-                )
+                ericPagingSource(horizontalCandidate.adapter.total, adapter.offset)
             }
         )
     }
     private var candidatesSubmitJob: Job? = null
+
+    /* ---------- Eric输入法 v1.0 ---------- */
+
+    /** 候选数据来源；子类可以换成只出单字的（见 EricCharOnlyPagingSource） */
+    protected open fun ericPagingSource(total: Int, offset: Int): androidx.paging.PagingSource<Int, org.fcitx.fcitx5.android.core.CandidateWord> =
+        CandidatesPagingSource(fcitx, total = total, offset = offset)
+
+    /** 「单字」键 */
+    protected open fun ericOnCharToggle() {}
+
+    /** 返回 true 时，候选暂时为空也不关闭面板（9 键拼音条重新输入编码的过程中） */
+    protected open fun ericHoldOpen(): Boolean = false
+
+    /** 让候选重新加载（换数据来源后） */
+    protected fun ericRefreshCandidates() = adapter.refresh()
 
     abstract fun prevPage()
 
@@ -163,7 +177,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
         offsetJob = service.lifecycleScope.launch {
             horizontalCandidate.expandedCandidateOffset.collect {
                 if (it <= 0) {
-                    windowManager.attachWindow(KeyboardWindow)
+                    if (!ericHoldOpen()) windowManager.attachWindow(KeyboardWindow)
                 } else {
                     candidateLayout.resetPosition()
                     adapter.refreshWithOffset(it)
@@ -203,7 +217,7 @@ abstract class BaseExpandedCandidateWindow<T : BaseExpandedCandidateWindow<T>> :
     }
 
     override fun onPreeditEmptyStateUpdate(empty: Boolean) {
-        if (empty) {
+        if (empty && !ericHoldOpen()) {
             windowManager.attachWindow(KeyboardWindow)
         }
     }

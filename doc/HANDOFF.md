@@ -1,6 +1,6 @@
 # Eric输入法 交接文档（新对话必读）
 
-最后更新：2026-11-25 · v0.3 已打包，等用户测试反馈
+最后更新：2026-11-26 · v1.1 已打包（v1.0 测试反馈的 5 个问题），等用户测试（见第 7 节）
 
 ## 1. 先读这几份
 
@@ -44,7 +44,7 @@
 | 9 键左上角显示数字 | 已修，模拟器验证 | t9 方案恢复拼音注释（spelling_hints），候选栏隐藏注释，预编辑用注释把数字显示成拼音（ni'hao'wo） |
 | 键盘整体拉高 | 已改 | 高度默认值 30% → 34%（`AppPrefs.keyboardHeightPercent`） |
 | 9 键行距太大 | 已改 | 9 键按键上下边距 3dp（`T9Keyboard.create` + `KeyView.ericVerticalMarginOverride`） |
-| 9 键 ^_^ 后的面板 | 已改 | 新的表情面板，参考用户截图；表情包、斗图需要图片素材，没做 |
+| 9 键 ^_^ 后的面板 | 已改 | 新的表情面板，参考用户截图；表情包、斗图用户确认不做 |
 | 美化 UI | 已做一轮，**等用户确认** | 首选候选蓝色、去掉候选竖线、预编辑改圆角小条、符号面板并入表情面板、数字键盘图标统一 |
 
 另外修了一个 bug：Rime 停在日语方案时（例如首次部署过程中），按「中/英」回不到中文。现在只有用户主动选了日语（`want_japanese`）才保持日语。
@@ -69,14 +69,54 @@
 
 **v0.3 已交付（2026-11-25）**：`D:\EricIME\release\v0.3\EricIME-v0.3-debug.apk`，测试用例 `doc/测试用例-v0.3.md`，需求文档已加「v0.3 实现要点」。打包前自测修了一个 bug：置顶的词和普通候选同时出现（如两个「是」），原因是 `eric_recent.lua` 把候选扣在手里时 Rime 的 uniquifier 看不到它们，现在过滤器自己去重。
 
-**下一步**：等用户发回 v0.3 测试结果并修问题。用户说剪贴板独立搜索框是必要的，排在后面 → 需求文档版本计划里新增 **v0.3.1 剪贴板搜索**（面板里加能打字的搜索框）。之后是 v0.4 语音输入。所有 v0.2、v0.3 改动都还没提交 git，用户没要求不要提交。
+**v0.3 之后**：用户说「直接做到你能做的最强版本，后面一并测试」；表情包 / 斗图不做；另加「输入翻译」（像讯飞的「译」：单独的输入条，英日西法意五种语言，优先级不高，排成 v0.6）。见第 6 节。
 
 模拟器状态：系统语言已改成中文（`adb root` 后 `setprop persist.sys.locale zh-CN; setprop ctl.restart zygote`），输入法菜单、剪贴板标题会显示中文；数字行已关。剪贴板列表在模拟器上置顶/删除后要过一两秒才刷新（上游 Room 分页异步刷新，ARM 转译慢），不是 bug。往剪贴板塞内容：在输入框里 `adb shell input text` 后发 `input keycombination 113 29`（全选）和 `input keyevent 278`（复制）。
 
+
+## 6. v0.3.1 – v1.0（2026-11-25 写完，待验证）
+
+代码要点写在 `需求与技术方案.md` 的「v0.3.1 – v1.0 实现要点」，测试用例是 `doc/测试用例-v1.0.md`。新文件：
+- `input/eric/`：`EricInputBar.kt`（输入条 + `EricHost` 输入框编号）、`EricStrip.kt`（工具栏上方那一条）、`EricClipboardSearch.kt`、`EricVoice.kt`、`EricPermissionActivity.kt`、`EricAiSession.kt`（AI 写回规则）、`EricAiWindow.kt`、`EricTranslate.kt`
+- `data/eric/ai/`：`EricAi.kt`（设置、用量、统计）、`EricSecrets.kt`（Keystore 加密 Key）、`EricLlm.kt`（Gemini / OpenAI 兼容、SSE、429 切换）、`EricAiPrompts.kt`
+- `data/eric/`：`EricClipKind.kt`（剪贴板识别）、`EricCells.kt`（.scel 细胞词库）；`EricTools.kt` 加了成对符号、无痕模式
+- 设置页：`AiFragment`（AI 与语音）、`AiPromptsFragment`（AI 指令）、`CellsFragment`（细胞词库）；`ToolsFragment` 加了成对符号、无痕、备份入口
+- 工具栏加了「译」和 AI（星星）按钮；话筒改成自己的语音输入（按住说话 / 点按）
+- `scripts/mock_ai_server.py`：本地模拟 Gemini 和百炼接口（没有真实 Key 时测试用）
+
+**2026-11-26 状态**：已打包 `release\v1.0\EricIME-v1.0-debug.apk`，测试用例 `doc/测试用例-v1.0.md`（开头一节是 v0.3 测试反馈的修复 F-01 ~ F-13）。
+
+模拟器上验证过：剪贴板搜索（输入条、结果粘贴）、9 键筛选顺序、ne 出「那」、926943646 出「验证码」、数字键盘新布局、成对符号和跳过右半边、讯飞样式展开候选（翻页、拼音条）、预编辑放大和中间改拼音、AI 改写（预览 / 替换）、输入翻译（未上屏译文 / 完成上屏 / 语言选择）、语音（录音 / 识别 / 整理稿逐字稿 / 上屏）、免费 Key 每日额度 429 自动转付费并停用到太平洋 0 点。AI 相关都是用模拟服务器测的，没有真实 Key。
+没在模拟器上测：细胞词库导入（手头没有 .scel 文件）、无痕模式、备份导出导入、百炼接口、深色模式下的新界面。
+
+**模拟器**：不是 MuMu，是装在 D 盘的官方模拟器 eric34（`D:\Android\Sdk\emulator\emulator.exe -avd eric34`，启动前要设 `ANDROID_AVD_HOME=D:\Android\avd`、`ANDROID_SDK_ROOT=D:\Android\Sdk` 等环境变量，完整命令在本文件第 3 节下面）。卡死时 `adb emu kill` 后重开，加 `-cores 6 -memory 6144`。测 AI 时：`python scripts/mock_ai_server.py` + `adb reverse tcp:8765 tcp:8765`，设置里把 API 地址改成 `http://127.0.0.1:8765`，Key 填 `free-ok` / `paid-ok` / `free-day` 等（见脚本开头说明）。
+
+启动命令（PowerShell）：
+```
+$env:ANDROID_USER_HOME="D:\Android\home"; $env:ANDROID_EMULATOR_HOME="D:\Android\home"; $env:ANDROID_AVD_HOME="D:\Android\avd"; $env:ANDROID_SDK_ROOT="D:\Android\Sdk"; $env:ANDROID_HOME="D:\Android\Sdk"; $env:TEMP="D:\Android\tmp"; $env:TMP="D:\Android\tmp"; & D:\Android\Sdk\emulator\emulator.exe -avd eric34 -no-boot-anim -gpu auto -cores 6 -memory 6144
+```
+
+提交 git 要等用户开口；提交前先把 `D:\EricIME\doc` 同步进仓库。
+
+## 7. v1.1（2026-11-26，v1.0 测试反馈）
+
+用户测 v1.0 后提了 5 个问题，全部修完并在模拟器上验证：`D:\EricIME\release\v1.1\EricIME-v1.1-debug.apk`，测试用例 `doc/测试用例-v1.1.md`，实现要点写在需求文档「v1.1 实现要点」。
+
+| 问题 | 做法 |
+| --- | --- |
+| 9 键按 3 左侧 d e f，但出的是 e（饿） | `eric_t9order.lua` 过滤器让第一个候选跟筛选栏第一项一致，Rime 没出 d 的字时用字母 d 再查一次；筛选栏把第一个候选对应的拼音挪到最前（`EricT9.orderedOptions`） |
+| 点选分词改成讯飞交互 | 点过的拼音加下划线；全部点完时筛选栏保留最后一栏并高亮；删除键先撤销最后一次点选（`eric_t9edit.lua`） |
+| 选了「赚你」后再点 qian 全乱 | 原因是连发退格时 Rime 第一下退格撤销了「赚你」。改成键盘用 F35 包住命令发给 `eric_t9edit.lua`，在 Rime 里直接改输入串 |
+| 剪贴板挡住工具栏 | 建议（剪贴板 / 验证码 / 撤销删除）改成工具栏上方单独一行，带 ✕ |
+| 功能菜单美化 + 定制工具栏 | `EricToolbar`（4–6 个，默认 6 个，常用语挪进菜单）、`EricFunctionPanel`（卡片网格 + 定制：⊖、长按拖动、恢复默认、保存，不保存丢弃） |
+
+调试 Rime 的 lua 小技巧：Rime 优先加载用户目录的 `lua/`，可以把改过的脚本 `adb push` 到 `/sdcard/Android/data/com.eric.ime.debug/files/data/rime/lua/`，`am force-stop com.eric.ime.debug` 后重新弹键盘即生效，不用重编（测完记得删掉，否则会盖住 APK 里的版本）。`log.error(...)` 的输出在 logcat 的 `rime.fcitx-rime` 标签。注意 `am force-stop` 后默认输入法会被系统换回 Gboard，要重新 `ime set`。
 
 ## 5. 已知注意事项
 
 - 用 PowerShell 的 `Set-Content -Encoding utf8` 会给文件加 BOM，改源码用编辑工具或 Python。
 - 在 Python 脚本里写 Kotlin 的 `'\''` 字符字面量容易被转义吃掉，改完要编译确认。
 - `AutoScaleTextView`（候选文字）画字时不认颜色 span，颜色要直接 `setTextColor`。
+- 在 bash 的 heredoc 里写 Kotlin / Python 时，双反斜杠会被吃成一个：Kotlin 正则一律用原始字符串（三个双引号），带反斜杠的文档改动用编辑工具。
+- 用 PowerShell 工具跑构建时，如果 Gradle 守护进程是这次新起的，命令会一直不返回（守护进程继承了输出管道）。改用 bash 跑 `powershell.exe -File build.ps1 > 文件 2>&1`。
 - 空格上屏第一个候选不会触发 Rime 的 select_notifier，所以 `eric_recent` 只记点选，这符合预期。

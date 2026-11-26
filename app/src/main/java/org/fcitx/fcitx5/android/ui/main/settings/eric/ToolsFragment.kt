@@ -23,6 +23,9 @@ import org.fcitx.fcitx5.android.utils.navigateWithAnim
 
 class ToolsFragment : PaddingPreferenceFragment() {
 
+    /** 对话框类的设置项必须有 key（弹框时按 key 找回这一项） */
+    private var ericListKey = 0
+
     private val viewModel: MainViewModel by activityViewModels()
 
     private var otpSwitch: SwitchPreferenceCompat? = null
@@ -74,8 +77,15 @@ class ToolsFragment : PaddingPreferenceFragment() {
                     }
                 })
             }
+            addCategory(R.string.eric_tools_edit) {
+                addPreference(switch(R.string.eric_auto_pair, R.string.eric_auto_pair_summary, EricTools.autoPair) {
+                    EricTools.autoPair = it
+                    true
+                })
+            }
             addCategory(R.string.eric_tools_clipboard) {
                 addPreference(ListPreference(ctx).apply {
+                    key = "eric_tools_list_" + (++ericListKey)
                     isIconSpaceReserved = false
                     isPersistent = false
                     title = getString(R.string.eric_clipboard_expire)
@@ -95,6 +105,7 @@ class ToolsFragment : PaddingPreferenceFragment() {
             }
             addCategory(R.string.eric_tools_layout) {
                 addPreference(ListPreference(ctx).apply {
+                    key = "eric_tools_list_" + (++ericListKey)
                     isIconSpaceReserved = false
                     isPersistent = false
                     title = getString(R.string.eric_one_handed)
@@ -121,6 +132,24 @@ class ToolsFragment : PaddingPreferenceFragment() {
                     summary = getString(R.string.eric_keyboard_size_summary)
                     setOnPreferenceClickListener {
                         navigateWithAnim(SettingsRoute.VirtualKeyboard)
+                        true
+                    }
+                })
+            }
+            addCategory(R.string.eric_tools_privacy) {
+                addPreference(switch(R.string.eric_incognito, R.string.eric_incognito_summary, EricTools.incognito) {
+                    EricTools.incognito = it
+                    true
+                })
+            }
+            addCategory(R.string.eric_tools_data) {
+                addPreference(Preference(ctx).apply {
+                    isIconSpaceReserved = false
+                    isSingleLineTitle = false
+                    title = getString(R.string.eric_backup)
+                    summary = getString(R.string.eric_backup_summary)
+                    setOnPreferenceClickListener {
+                        navigateWithAnim(SettingsRoute.Advanced)
                         true
                     }
                 })

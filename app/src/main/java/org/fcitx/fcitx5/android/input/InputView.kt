@@ -149,6 +149,14 @@ class InputView(
     private val emojiPicker = emojiPicker()
     private val emoticonPicker = emoticonPicker()
 
+    /** Eric输入法 v0.3.1：工具栏上方的一条（剪贴板搜索、输入翻译的输入条，语音和 AI 的预览） */
+    private val ericStrip = org.fcitx.fcitx5.android.input.eric.EricStripView(themedContext, theme)
+
+    /** 给 Eric 的控制器打开面板用（如剪贴板） */
+    fun ericAttachWindow(window: org.fcitx.fcitx5.android.input.wm.InputWindow) = windowManager.attachWindow(window)
+
+    fun ericAttachKeyboard() = windowManager.attachWindow(org.fcitx.fcitx5.android.input.keyboard.KeyboardWindow)
+
     private fun setupScope() {
         scope += this@InputView.wrapToUniqueComponent()
         scope += service.wrapToUniqueComponent()
@@ -271,8 +279,17 @@ class InputView(
                 centerVertically()
                 centerHorizontally()
             })
-            add(kawaiiBar.view, lParams(matchParent, dp(KawaiiBarComponent.HEIGHT)) {
+            add(ericStrip, lParams(matchParent, wrapContent) {
                 topOfParent()
+                centerHorizontally()
+            })
+            // Eric输入法 v1.1：剪贴板建议单独一行，叠在工具栏上方（键盘整体加高这一行）
+            add(kawaiiBar.ericSuggestionRow, lParams(matchParent, wrapContent) {
+                below(ericStrip)
+                centerHorizontally()
+            })
+            add(kawaiiBar.view, lParams(matchParent, dp(KawaiiBarComponent.HEIGHT)) {
+                below(kawaiiBar.ericSuggestionRow)
                 centerHorizontally()
             })
             add(leftPaddingSpace, lParams {
@@ -316,6 +333,7 @@ class InputView(
 
         keyboardPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
         advancedPrefs.registerOnChangeListener(onKeyboardSizeChangeListener)
+        org.fcitx.fcitx5.android.input.eric.EricHost.inputView = this
     }
 
     fun ericUpdateKeyboardSize() = updateKeyboardSize()
@@ -365,6 +383,7 @@ class InputView(
         }
         preedit.ui.root.setPadding(sidePadding, 0, sidePadding, 0)
         kawaiiBar.view.setPadding(sidePadding, 0, sidePadding, 0)
+        kawaiiBar.ericSuggestionRow.setPadding(sidePadding, 0, sidePadding, 0)
     }
 
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {

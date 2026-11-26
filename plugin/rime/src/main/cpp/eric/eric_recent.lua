@@ -87,8 +87,17 @@ local function is_emoji(text)
   return false
 end
 
+-- 无痕模式：Eric输入法在用户目录放一个 eric_incognito 文件
+local function incognito()
+  local dir = rime_api and rime_api.get_user_data_dir and rime_api.get_user_data_dir() or "."
+  local f = io.open(dir .. "/eric_incognito", "r")
+  if f then f:close(); return true end
+  return false
+end
+
 local function record(env, cand, input)
   if not cand or cand.text == "" or is_emoji(cand.text) then return end
+  if incognito() then return end
   local code = normalize(input:sub(cand._start + 1, cand._end))
   if code == "" then return end
   local s = load()
@@ -136,14 +145,16 @@ function M.func(input, env)
   local want = nil
   local buf = {}
   local done = false
-  -- 去重：Rime 的 uniquifier 只和「已经交给菜单的候选」比，这里先扣在手里的候选它看不到，
-  -- 置顶的「是」和普通的「是」会同时出现，所以扣着的这段自己去重。
+  -- 去重：Rime 的 uniquifier 只和「已经交给菜单的候选」比。Lua 过滤器取下一个候选时，
+  -- 上一个还没进菜单，所以相邻的重复（置顶的「是」和普通的「是」、9 键简拼辅助翻译器出的同一个词）
+  -- uniquifier 看不到，这里整段自己去重。
   local seen = {}
   for cand in input:iter() do
-    if done then
-      yield(cand)
-    elseif seen[cand.text] then
+    if seen[cand.text] then
       -- 跳过重复
+    elseif done then
+      seen[cand.text] = true
+      yield(cand)
     elseif not first then
       seen[cand.text] = true
       first = cand
@@ -159,6 +170,7 @@ function M.func(input, env)
       end
     elseif cand.text == want and cand._start == first._start and cand._end == first._end
         and not (first.quality >= PINNED_QUALITY and cand.quality < PINNED_QUALITY) then
+      seen[cand.text] = true
       yield(cand)
       for _, c in ipairs(buf) do yield(c) end
       buf = {}

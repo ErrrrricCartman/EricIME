@@ -66,6 +66,14 @@ object UserDataManager {
             // external
             writeFileTree(externalDir, "external", zipStream)
             // recently_used moved to SharedPreference and shoud not be exported
+            // Eric输入法：短语、AI 指令等存在 files/ 下的 json（API Key 不导出）
+            zipStream.putNextEntry(ZipEntry("eric_files/"))
+            appContext.filesDir.listFiles()?.filter {
+                it.isFile && it.name.startsWith("eric_") && it.name.endsWith(".json") && it.name != "eric_secrets.json"
+            }?.forEach { f ->
+                zipStream.putNextEntry(ZipEntry("eric_files/${f.name}"))
+                f.inputStream().use { it.copyTo(zipStream) }
+            }
             // metadata
             zipStream.putNextEntry(ZipEntry("metadata.json"))
             val pkgInfo = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
@@ -104,6 +112,9 @@ object UserDataManager {
                 copyDir(File(tempDir, "external"), externalDir)
                 // keep importing recently_used for backwords compatibility
                 copyDir(File(tempDir, "recently_used"), recentlyUsedDir)
+                File(tempDir, "eric_files").takeIf { it.isDirectory }?.listFiles()?.forEach { f ->
+                    if (f.isFile && f.name != "eric_secrets.json") f.copyTo(File(appContext.filesDir, f.name), overwrite = true)
+                }
                 metadata
             }
         }

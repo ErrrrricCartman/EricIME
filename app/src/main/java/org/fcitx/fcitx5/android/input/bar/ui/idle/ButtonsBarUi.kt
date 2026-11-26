@@ -13,12 +13,14 @@ import com.google.android.flexbox.JustifyContent
 import org.fcitx.fcitx5.android.R
 import org.fcitx.fcitx5.android.data.theme.Theme
 import org.fcitx.fcitx5.android.input.bar.ui.ToolButton
+import org.fcitx.fcitx5.android.input.eric.EricToolbar
 import splitties.dimensions.dp
 import splitties.views.dsl.core.Ui
 import splitties.views.dsl.core.view
 
 /**
- * Eric输入法：工具栏中间的四个按钮——26/9 键切换、语音、光标编辑、表情。
+ * Eric输入法：工具栏中间的按钮——26/9 键切换、语音、翻译、AI、光标编辑、常用语、表情。
+ * v1.1 起放哪几个（4–6 个）、什么顺序由 [EricToolbar] 决定，其余在功能菜单里。
  * 左侧 logo（功能菜单）和右侧收起按钮在 [org.fcitx.fcitx5.android.input.bar.ui.IdleUi] 里。
  */
 class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
@@ -30,8 +32,12 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
 
     private fun toolButton(@DrawableRes icon: Int) = ToolButton(ctx, icon, theme).also {
         ericTintToolButton(it, theme)
-        val size = ctx.dp(44)
-        root.addView(it, FlexboxLayout.LayoutParams(size, size))
+    }
+
+    private fun buttonParams() = FlexboxLayout.LayoutParams(0, ctx.dp(44)).apply {
+        // v0.4 起按钮多了：平分宽度，最宽 48dp
+        flexGrow = 1f
+        maxWidth = ctx.dp(48)
     }
 
     val layoutButton = toolButton(R.drawable.ic_eric_keyboard).apply {
@@ -40,6 +46,16 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
 
     val voiceButton = toolButton(R.drawable.ic_eric_mic).apply {
         contentDescription = ctx.getString(R.string.switch_to_voice_input)
+    }
+
+    /** v0.6：输入翻译 */
+    val translateButton = toolButton(R.drawable.ic_eric_translate).apply {
+        contentDescription = ctx.getString(R.string.eric_translate)
+    }
+
+    /** v0.5：AI 写作 */
+    val aiButton = toolButton(R.drawable.ic_eric_ai).apply {
+        contentDescription = ctx.getString(R.string.eric_ai)
     }
 
     val cursorMoveButton = toolButton(R.drawable.ic_eric_cursor).apply {
@@ -53,6 +69,29 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
 
     val emojiButton = toolButton(R.drawable.ic_eric_emoji).apply {
         contentDescription = ctx.getString(R.string.eric_emoji)
+    }
+
+    /** v1.1：常驻工具栏可定制（见 EricToolbar），按钮对象都在，只是放哪几个、什么顺序不同 */
+    fun buttonFor(tool: EricToolbar.Tool): ToolButton = when (tool) {
+        EricToolbar.Tool.Layout -> layoutButton
+        EricToolbar.Tool.Voice -> voiceButton
+        EricToolbar.Tool.Translate -> translateButton
+        EricToolbar.Tool.Ai -> aiButton
+        EricToolbar.Tool.Cursor -> cursorMoveButton
+        EricToolbar.Tool.Phrase -> phraseButton
+        EricToolbar.Tool.Emoji -> emojiButton
+    }
+
+    fun applyTools(tools: List<EricToolbar.Tool> = EricToolbar.load()) {
+        root.removeAllViews()
+        tools.forEach { root.addView(buttonFor(it), buttonParams()) }
+    }
+
+    private val toolbarListener: () -> Unit = { root.post { applyTools() } }
+
+    init {
+        applyTools()
+        EricToolbar.addListener(toolbarListener)
     }
 
     companion object {

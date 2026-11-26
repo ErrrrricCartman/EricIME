@@ -38,12 +38,9 @@ import org.fcitx.fcitx5.android.utils.alpha
 import org.mechdancer.dependency.manager.must
 import splitties.dimensions.dp
 import splitties.resources.styledColor
-import splitties.views.backgroundColor
 import splitties.views.dsl.core.add
 import splitties.views.dsl.core.horizontalLayout
 import splitties.views.dsl.core.lParams
-import splitties.views.dsl.recyclerview.recyclerView
-import splitties.views.recyclerview.gridLayoutManager
 
 class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
     InputBroadcastReceiver {
@@ -55,8 +52,8 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
 
     private val editorInfoInspector by AppPrefs.getInstance().internal.editorInfoInspector
 
-    private val staticEntries by lazy {
-        arrayOf(
+    /** Eric输入法：无痕模式的开关状态会变，所以每次重新生成 */
+    private val staticEntries get() = arrayOf(
             StatusAreaEntry.Android(
                 context.getString(R.string.clipboard),
                 R.drawable.ic_clipboard,
@@ -81,9 +78,16 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                 context.getString(R.string.virtual_keyboard),
                 R.drawable.ic_baseline_keyboard_24,
                 Keyboard
+            ),
+            StatusAreaEntry.Android(
+                context.getString(R.string.eric_incognito),
+                R.drawable.ic_view_private,
+                StatusAreaEntry.Android.Type.Incognito,
+                active = org.fcitx.fcitx5.android.data.eric.EricTools.incognito
             )
         )
-    }
+
+    private var lastActions: Array<Action> = emptyArray()
 
     private fun activateAction(action: Action) {
         fcitx.launchOnReady {
@@ -159,6 +163,16 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
                         ThemeList -> AppUtil.launchMainToThemeList(context)
                         StatusAreaEntry.Android.Type.Clipboard ->
                             windowManager.attachWindow(org.fcitx.fcitx5.android.input.clipboard.ClipboardWindow())
+                        StatusAreaEntry.Android.Type.Incognito -> {
+                            val on = !org.fcitx.fcitx5.android.data.eric.EricTools.incognito
+                            org.fcitx.fcitx5.android.data.eric.EricTools.incognito = on
+                            onStatusAreaUpdate(lastActions)
+                            Toast.makeText(
+                                service,
+                                if (on) R.string.eric_incognito_on else R.string.eric_incognito_off,
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }
                 }
             }
@@ -169,18 +183,23 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
 
     private val keyBorder by ThemeManager.prefs.keyBorder
 
+    /** Eric输入法 v1.1：常驻工具栏以外的功能也在这里，点了效果和工具栏按钮一样 */
+    private val kawaiiBar: org.fcitx.fcitx5.android.input.bar.KawaiiBarComponent by manager.must()
+
+    /** Eric输入法 v1.1：白色圆角卡片网格 + 「定制工具栏」（见 EricFunctionPanel） */
     val view by lazy {
-        context.recyclerView {
-            if (!keyBorder) {
-                backgroundColor = theme.barColor
-            }
-            layoutManager = gridLayoutManager(4)
-            adapter = this@StatusAreaWindow.adapter
-        }
+        org.fcitx.fcitx5.android.input.eric.EricFunctionPanel(theme, context,
+            object : org.fcitx.fcitx5.android.input.eric.EricFunctionPanel.Host {
+                override fun runTool(tool: org.fcitx.fcitx5.android.input.eric.EricToolbar.Tool) =
+                    kawaiiBar.ericRunTool(tool)
+
+                override fun runEntry(view: View, entry: StatusAreaEntry) = adapter.onItemClick(view, entry)
+            })
     }
 
     override fun onStatusAreaUpdate(actions: Array<Action>) {
-        adapter.entries = arrayOf(
+        lastActions = actions
+        view.entries = arrayOf(
             *staticEntries,
             *Array(actions.size) { StatusAreaEntry.fromAction(actions[it]) }
         )

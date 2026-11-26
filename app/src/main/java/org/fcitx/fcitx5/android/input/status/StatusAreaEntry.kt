@@ -14,15 +14,17 @@ sealed class StatusAreaEntry(
     val icon: Int,
     val active: Boolean
 ) {
-    class Android(label: String, icon: Int, val type: Type) :
-        StatusAreaEntry(label, icon, false) {
+    class Android(label: String, icon: Int, val type: Type, active: Boolean = false) :
+        StatusAreaEntry(label, icon, active) {
         enum class Type {
             InputMethod,
             ReloadConfig,
             Keyboard,
             ThemeList,
             /** Eric输入法：工具栏改版后剪贴板入口移到这里 */
-            Clipboard
+            Clipboard,
+            /** Eric输入法 v1.0：无痕模式开关 */
+            Incognito
         }
     }
 

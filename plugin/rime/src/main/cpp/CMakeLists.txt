@@ -68,6 +68,10 @@ install(FILES
         # v0.3：最近选过的候选排第一
         "eric/eric_recent.lua"
         "eric/eric_phrase.lua"
+        "eric/eric_t9tail.lua"
+        # v1.1：9 键拼音点选 / 撤销、首个候选和拼音栏一致
+        "eric/eric_t9edit.lua"
+        "eric/eric_t9order.lua"
         DESTINATION "${FCITX_INSTALL_DATADIR}/rime-data/lua"
         COMPONENT prebuilt-assets
         )

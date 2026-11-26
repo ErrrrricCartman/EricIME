@@ -3,6 +3,9 @@
     <cloud-backup>
         <exclude
             domain="file"
+            path="eric_secrets.json" />
+        <exclude
+            domain="file"
             path="usr" />
         <exclude
             domain="file"
@@ -15,6 +18,9 @@
             path="README.md" />
     </cloud-backup>
     <device-transfer>
+        <exclude
+            domain="file"
+            path="eric_secrets.json" />
         <exclude
             domain="file"
             path="usr" />

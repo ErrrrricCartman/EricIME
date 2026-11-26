@@ -117,6 +117,13 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
 
     fun allEntries() = clbDao.allEntries()
 
+    /** Eric输入法 v0.3.1：把用户输入里的 LIKE 通配符转义 */
+    private fun likeEscape(q: String) = q.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+
+    fun searchEntries(q: String) = clbDao.searchEntries(likeEscape(q))
+
+    suspend fun search(q: String, limit: Int = 30) = clbDao.search(likeEscape(q), limit)
+
     suspend fun pin(id: Int) = clbDao.updatePinStatus(id, true)
 
     suspend fun unpin(id: Int) = clbDao.updatePinStatus(id, false)
@@ -184,6 +191,11 @@ object ClipboardManager : ClipboardManager.OnPrimaryClipChangedListener,
             mutex.withLock {
                 val entry = ClipboardEntry.fromClipData(clip, transformer) ?: return@withLock
                 if (entry.text.isBlank()) return@withLock
+                // Eric输入法：无痕模式下不写进剪贴板历史
+                if (org.fcitx.fcitx5.android.data.eric.ai.EricAi.incognito) {
+                    updateLastEntry(entry)
+                    return@withLock
+                }
                 try {
                     clbDao.find(entry.text, entry.sensitive)?.let {
                         updateLastEntry(it.copy(timestamp = entry.timestamp))

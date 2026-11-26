@@ -83,7 +83,11 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
     private val clipboardEntryRadius by ThemeManager.prefs.clipboardEntryRadius
 
     private val clipboardEntriesPager by lazy {
-        Pager(PagingConfig(pageSize = 16)) { ClipboardManager.allEntries() }
+        // Eric输入法 v0.3.1：从搜索回来时只列出匹配的条目
+        val q = org.fcitx.fcitx5.android.input.eric.EricClipboardSearch.panelQuery
+        Pager(PagingConfig(pageSize = 16)) {
+            if (q.isEmpty()) ClipboardManager.allEntries() else ClipboardManager.searchEntries(q)
+        }
     }
     private var adapterSubmitJob: Job? = null
 
@@ -277,6 +281,8 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
     }
 
     override fun onDetached() {
+        // 离开面板后，下次打开显示全部
+        org.fcitx.fcitx5.android.input.eric.EricClipboardSearch.panelQuery = ""
         clipboardEnabledPref.unregisterOnChangeListener(clipboardEnabledListener)
         adapter.onDetached()
         adapterSubmitJob?.cancel()
@@ -288,5 +294,42 @@ class ClipboardWindow : InputWindow.ExtendedInputWindow<ClipboardWindow>() {
         context.getString(R.string.clipboard)
     }
 
-    override fun onCreateBarExtension(): View = ui.extension
+    /** Eric输入法 v0.3.1：标题栏右侧加「搜索」，有过滤词时显示「“词” ✕」 */
+    override fun onCreateBarExtension(): View {
+        val q = org.fcitx.fcitx5.android.input.eric.EricClipboardSearch.panelQuery
+        return android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            if (q.isNotEmpty()) {
+                addView(android.widget.TextView(context).apply {
+                    text = context.getString(R.string.eric_clip_search_filter, q)
+                    textSize = 14f
+                    maxLines = 1
+                    maxWidth = context.dp(160)
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setTextColor(theme.genericActiveForegroundColor)
+                    setPadding(context.dp(10), 0, context.dp(10), 0)
+                    gravity = android.view.Gravity.CENTER
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(theme.genericActiveBackgroundColor)
+                        cornerRadius = context.dp(14).toFloat()
+                    }
+                    setOnClickListener {
+                        // 清除过滤，重新打开显示全部
+                        org.fcitx.fcitx5.android.input.eric.EricClipboardSearch.panelQuery = ""
+                        windowManager.attachWindow(ClipboardWindow())
+                    }
+                }, android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, context.dp(28)).apply {
+                    marginEnd = context.dp(4)
+                })
+            }
+            addView(org.fcitx.fcitx5.android.input.bar.ui.ToolButton(context, R.drawable.ic_eric_search, theme).apply {
+                contentDescription = context.getString(R.string.eric_clip_search_hint)
+                setOnClickListener {
+                    org.fcitx.fcitx5.android.input.eric.EricClipboardSearch.start(q)
+                }
+            }, android.widget.LinearLayout.LayoutParams(context.dp(40), context.dp(40)))
+            addView(ui.extension)
+        }
+    }
 }

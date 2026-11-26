@@ -134,7 +134,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                     } else idleUi.clipboardUi.text.text = if (it.sensitive && clipboardMaskSensitive) {
                         ClipboardEntry.BULLET.repeat(min(42, it.text.length))
                     } else {
-                        it.text.take(42)
+                        // Eric输入法 v1.0：识别验证码、快递单号、手机号等，前面加标签
+                        org.fcitx.fcitx5.android.data.eric.EricClipKind.decorate(it.text, it.text.take(42))
                     }
                     isClipboardFresh = true
                     launchClipboardTimeoutJob()
@@ -157,13 +158,8 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     @Keep
     private val onClipboardTimeoutUpdateListener =
         ManagedPreference.OnChangeListener<Int> { _, _ ->
-            when (idleUi.currentState) {
-                IdleUi.State.Clipboard -> {
-                    // renew timeout when clipboard suggestion is present
-                    launchClipboardTimeoutJob()
-                }
-                else -> {}
-            }
+            // renew timeout when clipboard suggestion is present（Eric输入法 v1.1：建议行单独一行）
+            if (isClipboardFresh) launchClipboardTimeoutJob()
         }
 
     private fun launchClipboardTimeoutJob() {
@@ -175,7 +171,22 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             delay(timeout)
             isClipboardFresh = false
             clipboardTimeoutJob = null
+            // Eric输入法 v1.1：建议行是单独一行，超时要收起来
+            evalIdleUiState()
         }
+    }
+
+    /* ========== Eric输入法 v1.0：无痕模式时 logo 换成「隐私」图标 ========== */
+
+    private var ericAppPrivate = false
+
+    private fun ericUpdatePrivate() {
+        idleUi.privateMode(ericAppPrivate || org.fcitx.fcitx5.android.data.eric.EricTools.incognito)
+    }
+
+    @Keep
+    private val ericAiPrefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "incognito") ericUpdatePrivate()
     }
 
     /* ========== Eric输入法 v0.3：验证码一键填 ========== */
@@ -223,10 +234,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
     private fun evalIdleUiState(fromUser: Boolean = false) {
         val newState = when {
             numberRowState == NumberRowState.ForceShow -> IdleUi.State.NumberRow
-            // Eric输入法 v0.3：有新验证码时优先显示（复用剪贴板建议条）
-            ericOtpCode != null -> IdleUi.State.Clipboard
-            ericUndoText != null -> IdleUi.State.Clipboard
-            isClipboardFresh -> IdleUi.State.Clipboard
+            // Eric输入法 v1.1：剪贴板 / 验证码 / 撤销删除不再占用工具栏，改在工具栏上方单独一行（见 ericSuggestionRow）
             isInlineSuggestionPresent -> IdleUi.State.InlineSuggestion
             isCapabilityFlagsPassword && !isKeyboardLayoutNumber && numberRowState != NumberRowState.ForceHide -> IdleUi.State.NumberRow
             /**
@@ -239,8 +247,136 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             // Eric输入法：工具栏常驻，不再有「收起工具栏」的空白状态
             else -> IdleUi.State.Toolbar
         }
+        ericUpdateSuggestionRow()
         if (newState == idleUi.currentState) return
         idleUi.updateState(newState, fromUser)
+    }
+
+    /**
+     * Eric输入法 v1.1：功能菜单里点了不在常驻工具栏上的功能，效果和点工具栏按钮一样。
+     * 语音是按住说话的按钮，这里按「点一下开始、再点一下发送」处理。
+     */
+    fun ericRunTool(tool: org.fcitx.fcitx5.android.input.eric.EricToolbar.Tool) {
+        when (tool) {
+            org.fcitx.fcitx5.android.input.eric.EricToolbar.Tool.Voice -> {
+                windowManager.attachWindow(KeyboardWindow)
+                org.fcitx.fcitx5.android.input.eric.EricVoice.onPress(
+                    org.fcitx.fcitx5.android.input.eric.EricVoice.Target.App
+                )
+                org.fcitx.fcitx5.android.input.eric.EricVoice.onRelease()
+            }
+            org.fcitx.fcitx5.android.input.eric.EricToolbar.Tool.Translate -> {
+                windowManager.attachWindow(KeyboardWindow)
+                org.fcitx.fcitx5.android.input.eric.EricTranslate.toggle()
+            }
+            else -> idleUi.buttonsUi.buttonFor(tool).performClick()
+        }
+    }
+
+    /* ========== Eric输入法 v1.1：剪贴板建议单独一行，叠在工具栏上方 ========== */
+
+    private val ericRowIcon by lazy {
+        android.widget.ImageView(context).apply {
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        }
+    }
+
+    private val ericRowText by lazy {
+        android.widget.TextView(context).apply {
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextColor(theme.keyTextColor)
+            textSize = 15f
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+    }
+
+    /** 工具栏上方的建议行：点文字粘贴 / 填验证码 / 撤销删除，点 ✕ 收起（同一条复制内容不会再弹出） */
+    val ericSuggestionRow: View by lazy {
+        val row = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setBackgroundColor(theme.barColor)
+            visibility = View.GONE
+        }
+        val body = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            background = android.graphics.drawable.InsetDrawable(
+                android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = context.dp(10f)
+                    setColor(theme.keyBackgroundColor)
+                }, context.dp(8), context.dp(4), 0, context.dp(4)
+            )
+            setPadding(context.dp(8 + 12), 0, context.dp(12), 0)
+            addView(ericRowIcon, android.widget.LinearLayout.LayoutParams(context.dp(18), context.dp(18)))
+            addView(ericRowText, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                marginStart = context.dp(8)
+            })
+            setOnClickListener {
+                org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(it)
+                idleUi.clipboardUi.suggestionView.performClick()
+            }
+            setOnLongClickListener {
+                idleUi.clipboardUi.suggestionView.performLongClick()
+            }
+        }
+        val close = android.widget.ImageView(context).apply {
+            setImageResource(R.drawable.ic_eric_close)
+            imageTintList = android.content.res.ColorStateList.valueOf(theme.altKeyTextColor)
+            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            setPadding(context.dp(10), context.dp(10), context.dp(10), context.dp(10))
+            background = org.fcitx.fcitx5.android.utils.rippleDrawable(theme.keyPressHighlightColor)
+            contentDescription = context.getString(android.R.string.cancel)
+            setOnClickListener {
+                org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(it)
+                ericDismissSuggestion()
+            }
+        }
+        row.addView(body, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        row.addView(close, android.widget.LinearLayout.LayoutParams(context.dp(44), ViewGroup.LayoutParams.MATCH_PARENT))
+        row
+    }
+
+    /** 建议行的高度（dp） */
+    private val ericRowHeight = 44
+
+    private fun ericUpdateSuggestionRow() {
+        val show = ericOtpCode != null || ericUndoText != null || isClipboardFresh
+        val row = ericSuggestionRow
+        if (show) {
+            ericRowText.text = idleUi.clipboardUi.text.text
+            ericRowIcon.setImageResource(
+                when {
+                    ericOtpCode != null -> R.drawable.ic_eric_sms
+                    ericUndoText != null -> R.drawable.ic_baseline_undo_24
+                    else -> R.drawable.ic_clipboard
+                }
+            )
+            ericRowIcon.imageTintList = android.content.res.ColorStateList.valueOf(theme.altKeyTextColor)
+        }
+        val v = if (show) View.VISIBLE else View.GONE
+        if (row.visibility != v) {
+            row.visibility = v
+            row.layoutParams?.let {
+                it.height = if (show) context.dp(ericRowHeight) else 0
+                row.layoutParams = it
+            }
+        }
+    }
+
+    /** 点 ✕：验证码标记为用过，撤销删除清掉，剪贴板这条不再显示 */
+    private fun ericDismissSuggestion() {
+        when {
+            ericOtpCode != null -> org.fcitx.fcitx5.android.data.eric.EricOtp.markUsed()
+            ericUndoText != null -> org.fcitx.fcitx5.android.input.eric.EricUndo.clear()
+            else -> {
+                clipboardTimeoutJob?.cancel()
+                clipboardTimeoutJob = null
+                isClipboardFresh = false
+                evalIdleUiState()
+            }
+        }
     }
 
     private val hideKeyboardCallback = View.OnClickListener {
@@ -330,13 +466,30 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                     (windowManager.getEssentialWindow(KeyboardWindow) as? KeyboardWindow)
                         ?.ericToggleChineseLayout()
                 }
-                voiceButton.setOnClickListener {
-                    if (voiceInputSubtype != null) {
-                        switchToVoiceInputCallback.onClick(it)
-                    } else {
-                        android.widget.Toast.makeText(
-                            context, R.string.eric_voice_unavailable, android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                // v0.4：Eric 自己的语音输入。按住说话松手发送；或点一下开始、再点一下发送。
+                voiceButton.setOnTouchListener { v, e ->
+                    when (e.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN -> {
+                            v.isPressed = true
+                            org.fcitx.fcitx5.android.data.InputFeedbacks.hapticFeedback(v)
+                            org.fcitx.fcitx5.android.input.eric.EricVoice.onPress(
+                                org.fcitx.fcitx5.android.input.eric.EricVoice.Target.App
+                            )
+                        }
+                        android.view.MotionEvent.ACTION_UP -> {
+                            v.isPressed = false
+                            org.fcitx.fcitx5.android.input.eric.EricVoice.onRelease()
+                        }
+                        android.view.MotionEvent.ACTION_CANCEL -> v.isPressed = false
+                    }
+                    true
+                }
+                translateButton.setOnClickListener {
+                    org.fcitx.fcitx5.android.input.eric.EricTranslate.toggle()
+                }
+                aiButton.setOnClickListener {
+                    if (org.fcitx.fcitx5.android.input.eric.EricAiSession.ready()) {
+                        windowManager.attachWindow(org.fcitx.fcitx5.android.input.eric.EricAiWindow())
                     }
                 }
                 cursorMoveButton.setOnClickListener {
@@ -485,6 +638,7 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         ClipboardManager.addOnUpdateListener(onClipboardUpdateListener)
         org.fcitx.fcitx5.android.data.eric.EricOtp.addListener(ericOtpListener)
         org.fcitx.fcitx5.android.input.eric.EricUndo.addListener(ericUndoListener)
+        org.fcitx.fcitx5.android.data.eric.ai.EricAi.registerListener(ericAiPrefsListener)
         clipboardSuggestion.registerOnChangeListener(onClipboardSuggestionUpdateListener)
         clipboardItemTimeout.registerOnChangeListener(onClipboardTimeoutUpdateListener)
     }
@@ -494,8 +648,9 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
         org.fcitx.fcitx5.android.input.eric.EricUndo.clear()
         ericRefreshOtp()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            idleUi.privateMode(info.imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
+            ericAppPrivate = info.imeOptions.hasFlag(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
         }
+        ericUpdatePrivate()
         isCapabilityFlagsPassword = toolbarNumRowOnPassword && capFlags.has(CapabilityFlag.Password)
         isInlineSuggestionPresent = false
         numberRowState = NumberRowState.Auto
@@ -507,7 +662,11 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
             showVoiceInputButton && voiceInputSubtype != null && !capFlags.has(CapabilityFlag.Password)
         // Eric输入法：语音按钮固定在工具栏中间，右侧始终是收起键盘
         idleUi.setHideKeyboardIsVoiceInput(false, hideKeyboardCallback)
-        idleUi.buttonsUi.voiceButton.alpha = if (shouldShowVoiceInput) 1f else 0.4f
+        // 密码框里语音、翻译、AI 不可用，图标变淡
+        val ericAiAlpha = if (capFlags.has(CapabilityFlag.Password)) 0.4f else 1f
+        idleUi.buttonsUi.voiceButton.alpha = ericAiAlpha
+        idleUi.buttonsUi.translateButton.alpha = ericAiAlpha
+        idleUi.buttonsUi.aiButton.alpha = ericAiAlpha
         evalIdleUiState()
     }
 

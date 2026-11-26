@@ -43,6 +43,9 @@ object AppUtil {
     fun launchMainToEricPhrases(context: Context) =
         launchMainToDest(context, SettingsRoute.EricPhrases)
 
+    fun launchMainToEricAi(context: Context) =
+        launchMainToDest(context, SettingsRoute.EricAi)
+
     fun launchMainToThemeList(context: Context) =
         launchMainToDest(context, SettingsRoute.Theme)
 

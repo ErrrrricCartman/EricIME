@@ -78,7 +78,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
     private val keyboards: HashMap<String, BaseKeyboard> by lazy {
         hashMapOf(
             TextKeyboard.Name to TextKeyboard(context, theme),
-            NumberKeyboard.Name to NumberKeyboard(context, theme),
+            NumberKeyboard.Name to NumberKeyboard.create(context, theme),
             T9Keyboard.Name to T9Keyboard.create(context, theme)
         )
     }
@@ -129,6 +129,9 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
 
     /** Rime 的预编辑文字（9 键筛选栏要用） */
     private var ericPreedit = ""
+
+    /** Eric输入法 v1.0：展开的候选面板（9 键拼音条）要读当前预编辑 */
+    val ericCurrentPreedit: String get() = ericPreedit
 
     private fun ericCurrentIme(): InputMethodEntry = fcitx.runImmediately { inputMethodEntryCached }
 
@@ -247,7 +250,7 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
                     )
                 }
             }
-            is KeyAction.EricT9PinyinAction -> ericApplyT9Pinyin(action.pinyin)
+            is KeyAction.EricT9PinyinAction -> ericApplyT9Pinyin(action.pinyin, action.column)
             else -> return false
         }
         return true
@@ -285,24 +288,46 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
         }
     }
 
-    /** 9 键筛选栏：把第一段数字换成选中的拼音（先删掉剩余编码，再按新编码重新输入） */
-    private fun ericApplyT9Pinyin(pinyin: String) {
+    /**
+     * 9 键拼音栏点选（v1.1）：还有没确定的数字时，把第一串数字的开头换成这个拼音；
+     * 全部点选完时（拼音栏保留最后一栏、高亮选中项），把最后一次点选改成这个拼音。
+     * 由 Rime 里的 eric_t9edit.lua 直接改输入串，不再连发退格（前面已选了「赚你」时退格会先撤销那次选择）。
+     * [column] 是点选时的拼音栏，全部点选完以后继续显示它。
+     */
+    fun ericApplyT9Pinyin(pinyin: String, column: List<String> = emptyList()) {
         val code = EricT9.pendingCode(ericPreedit)
-        val (start, _) = EricT9.firstDigitRun(code) ?: return
-        val newCode = EricT9.applyPinyin(code, start, pinyin)
-        val listener = commonKeyActionListener.listener
-        val source = KeyActionListener.Source.Keyboard
-        repeat(code.length) {
-            listener.onKeyAction(KeyAction.SymAction(KeySym(FcitxKeyMapping.FcitxKey_BackSpace)), source)
+        val groups = EricT9.resolvedGroups(code)
+        val op = when {
+            EricT9.firstDigitRun(code) != null -> 'p'
+            groups.isNotEmpty() -> if (groups.last() == pinyin) return else 'r'
+            else -> return
         }
-        newCode.forEach { c ->
-            listener.onKeyAction(KeyAction.FcitxKeyAction(c.toString()), source)
+        EricT9.lastPick = pinyin to column
+        service.postFcitxJob {
+            sendKey(EricT9.CMD_KEY)
+            "$op$pinyin".forEach { sendKey(it) }
+            sendKey(EricT9.CMD_KEY)
         }
     }
 
     private fun ericOnPreedit(text: String) {
         ericPreedit = text
-        (currentKeyboard as? T9Keyboard)?.ericUpdateComposition(text)
+        ericRefreshT9()
+    }
+
+    /** 当前候选的注释（9 键是拼音），拼音栏据此把第一个候选对应的拼音排最前 */
+    private var ericComments: List<String> = emptyList()
+    val ericCurrentComments: List<String> get() = ericComments
+
+    override fun onCandidateUpdate(data: FcitxEvent.CandidateListEvent.Data) {
+        val list = data.candidates.take(12).map { it.comment }
+        if (list == ericComments) return
+        ericComments = list
+        ericRefreshT9()
+    }
+
+    private fun ericRefreshT9() {
+        (currentKeyboard as? T9Keyboard)?.ericUpdateComposition(ericPreedit, ericComments)
     }
 
     private var ericPanelPreedit = ""
@@ -355,6 +380,8 @@ class KeyboardWindow : InputWindow.SimpleInputWindow<KeyboardWindow>(), Essentia
      * @return true 表示已经处理，不要再把这次空格交给 fcitx
      */
     private fun ericHandleDoubleSpace(): Boolean {
+        // 输入条（剪贴板搜索、输入翻译）打开时不动 App 里的文字
+        if (org.fcitx.fcitx5.android.input.eric.EricInputBar.active) return false
         if (!ericIsEnglish() || !ericIsPlainTextEditor()) return false
         val now = SystemClock.uptimeMillis()
         val last = ericLastSpaceTime

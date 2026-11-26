@@ -442,6 +442,7 @@ class Fcitx(private val context: Context) : FcitxAPI, FcitxLifecycleOwner {
             EricRime.ensureSpellerPatch()
             // v0.3：快捷短语文件（lua 翻译器读取）
             org.fcitx.fcitx5.android.data.eric.EricPhrases.ensureRimeFile()
+            org.fcitx.fcitx5.android.data.eric.EricTools.syncIncognitoFlag()
             val locale = Locales.fcitxLocale
             val dataDir = DataManager.dataDir.absolutePath
             val plugins = DataManager.getLoadedPlugins()

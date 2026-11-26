@@ -76,13 +76,14 @@ object EricT9 {
     }
 
     /**
-     * 筛选栏的拼音选项：优先列出能吃掉最长数字前缀的音节，最后是首位数字对应的单个字母。
+     * 筛选栏的拼音选项：优先列出能吃掉最长数字前缀的音节（两个字母以上），
+     * 最后是首位数字键上的字母，按键面顺序（DEF 键是 d e f，不是 e d f）。
      */
     fun options(digits: String, limit: Int = 24): List<String> {
         if (digits.isEmpty()) return emptyList()
         val result = LinkedHashSet<String>()
-        for (len in minOf(6, digits.length) downTo 1) {
-            byDigits[digits.substring(0, len)]?.let { result.addAll(it) }
+        for (len in minOf(6, digits.length) downTo 2) {
+            byDigits[digits.substring(0, len)]?.let { list -> result.addAll(list.filter { it.length > 1 }) }
         }
         val first = digits[0]
         letterToDigit.filterValues { it == first }.keys.sorted().forEach { result.add(it.toString()) }
@@ -112,38 +113,116 @@ object EricT9 {
         return parts
     }
 
+    /** 预编辑的显示：[text] 里 [underlineStart, underlineEnd) 是已经点选确定的拼音，要加下划线 */
+    data class Display(val text: String, val underlineStart: Int, val underlineEnd: Int)
+
+    /** 编码开头已经点选确定的拼音（字母和分隔符），如「zhuan'ni'7426」→「zhuan'ni'」 */
+    private fun resolvedPart(code: String): String = code.takeWhile { it in 'a'..'z' || it == '\'' }
+
+    /** 已经点选确定的拼音音节 */
+    fun resolvedGroups(code: String): List<String> =
+        resolvedPart(code).split('\'').filter { it.isNotEmpty() }
+
+    /**
+     * 第一个候选在左侧拼音栏对应的选项：能吃掉两位以上数字的音节（du），否则是音节的首字母（d）。
+     * 和 rime-data/lua/eric_t9order.lua 的规则一致，那边保证第一个候选就是拼音栏优先的那一项。
+     */
+    fun topOption(code: String, comments: List<String>): String? {
+        val run = firstDigitRun(code)?.second ?: return null
+        val k = resolvedGroups(code).size
+        val syl = comments.asSequence().map { commentSyllables(it) }.firstOrNull { it.size > k } ?: return null
+        val s = syl[k]
+        if (s.length >= 2 && run.startsWith(toDigits(s))) return s
+        val c = s[0]
+        return if (letterToDigit[c] == run[0]) c.toString() else null
+    }
+
+    /** 左侧拼音栏的选项：第一个候选对应的那一项排最前，预编辑、候选、拼音栏三者一致 */
+    fun orderedOptions(code: String, comments: List<String>): List<String> {
+        val run = firstDigitRun(code)?.second ?: return emptyList()
+        val list = options(run)
+        val top = topOption(code, comments) ?: return list
+        return listOf(top) + (list - top)
+    }
+
     /**
      * 把预编辑里还没转换的数字编码显示成拼音：例如「你 6442 6」配合候选的拼音注释「hao」
-     * 显示成「你hao'm」。[comments] 是当前各候选的注释，取能对上最多位编码的那个
-     * （置顶、自定义短语的候选没有注释，所以不能只看第一个）。对不上的数字显示成该键的第一个字母。
+     * 显示成「你hao'm」。拼音以第一个候选为准（和左侧拼音栏第一项一致），
+     * 同一个开头音节的候选里取能对上最多位编码的那个。下一个音节只打了开头时显示候选拼音的开头（zh、d），
+     * 再对不上的数字显示成该键的第一个字母。已经点选确定的拼音照原样显示，加下划线。
      */
-    fun displayPreedit(preedit: String, comments: List<String>): String {
+    fun display(preedit: String, comments: List<String>): Display {
         val tail = preedit.takeLastWhile { it.isAsciiCode() || it == ' ' || it == '\'' }
-        if (tail.none { it in '2'..'9' }) return preedit
         val prefix = preedit.substring(0, preedit.length - tail.length)
-        val code = tail.filter { it != ' ' && it != '\'' }
-        var best = emptyList<String>()
-        var bestPos = 0
-        for (comment in comments) {
-            val out = mutableListOf<String>()
-            var pos = 0
-            for (s in commentSyllables(comment)) {
-                if (pos + s.length > code.length) break
-                if (toDigits(code.substring(pos, pos + s.length).lowercase()) != toDigits(s)) break
-                out.add(s)
-                pos += s.length
+        val code = tail.filter { it != ' ' }
+        val resolved = resolvedPart(code)
+        val groups = resolvedGroups(code)
+        val digits = code.substring(resolved.length).filter { it != '\'' }
+        val k = groups.size
+        val out = groups.toMutableList()
+        if (digits.isNotEmpty()) {
+            val parsed = comments.map { commentSyllables(it) }.filter { it.size > k }
+            val top = parsed.firstOrNull()
+            val pool = if (top == null) emptyList() else parsed.filter { it[k] == top[k] }
+            var best = emptyList<String>()
+            var bestSyl = top
+            var bestPos = 0
+            for (syl in pool) {
+                val got = mutableListOf<String>()
+                var pos = 0
+                for (s in syl.drop(k)) {
+                    if (pos + s.length > digits.length) break
+                    if (digits.substring(pos, pos + s.length) != toDigits(s)) break
+                    got.add(s)
+                    pos += s.length
+                }
+                if (pos > bestPos) {
+                    best = got; bestSyl = syl; bestPos = pos
+                    if (pos == digits.length) break
+                }
             }
-            if (pos > bestPos) {
-                best = out
-                bestPos = pos
-                if (pos == code.length) break
+            out.addAll(best)
+            if (bestPos < digits.length) {
+                val rest = digits.substring(bestPos)
+                // 下一个音节只打了开头（简拼）：用候选拼音的开头几个字母
+                val next = bestSyl?.getOrNull(k + best.size).orEmpty()
+                var n = 0
+                while (n < next.length && n < rest.length && letterToDigit[next[n]] == rest[n]) n++
+                out.add(next.substring(0, n) + rest.substring(n).map { firstLetter[it] ?: it }.joinToString("").lowercase())
             }
         }
-        val out = best.toMutableList()
-        if (bestPos < code.length) {
-            out.add(code.substring(bestPos).map { firstLetter[it] ?: it }.joinToString("").lowercase())
-        }
-        return prefix + out.joinToString("'")
+        val text = prefix + out.joinToString("'")
+        val ulEnd = prefix.length + groups.joinToString("'").length
+        return Display(text, prefix.length, ulEnd)
+    }
+
+    /* ========== v1.1：拼音栏点选 ========== */
+
+    /** 发给 Rime 的命令的起止标记（XK_F35），见 rime-data/lua/eric_t9edit.lua */
+    const val CMD_KEY = 0xffe0
+
+    /**
+     * 最近一次点选：点的拼音和当时的拼音栏。全部点选完以后，拼音栏保留这一栏并高亮选中项（像讯飞）。
+     */
+    @Volatile
+    var lastPick: Pair<String, List<String>>? = null
+
+    /**
+     * 拼音栏当前该显示什么。[highlight] 是高亮项（全部点选完时是最后点选的拼音），
+     * 没在输入时返回 null。
+     */
+    data class Column(val items: List<String>, val highlight: Int)
+
+    fun column(preedit: String, comments: List<String>): Column? {
+        val code = pendingCode(preedit)
+        if (code.isEmpty()) return null
+        if (firstDigitRun(code) != null) return Column(orderedOptions(code, comments), -1)
+        val last = resolvedGroups(code).lastOrNull() ?: return Column(emptyList(), -1)
+        val pick = lastPick
+        var items = if (pick != null && pick.first == last && last in pick.second) pick.second
+        else options(toDigits(last))
+        if (last !in items) items = listOf(last) + items
+        return Column(items, items.indexOf(last))
     }
 
     /**
@@ -151,16 +230,4 @@ object EricT9 {
      */
     fun pinyinFromComment(comment: String): String? =
         commentSyllables(comment).joinToString("").takeIf { it.isNotEmpty() }
-
-    /**
-     * 点选拼音后新的编码：把数字串开头和拼音等长的那几位数字替换成拼音字母，后面补一个分隔符。
-     */
-    fun applyPinyin(code: String, runStart: Int, pinyin: String): String {
-        val consumed = toDigits(pinyin).length
-        val before = code.substring(0, runStart)
-        val after = code.substring(runStart + consumed)
-        // 总是补分隔符：之后再按的数字算新的音节，不会和这个拼音连成一个（xi + 26 ≠ xian）
-        val sep = if (after.startsWith("'")) "" else "'"
-        return before + pinyin + sep + after
-    }
 }

@@ -119,6 +119,9 @@ class T9Keyboard(
     private var showingPinyin = false
     private var shownItems: List<String> = emptyList()
 
+    /** v1.1：高亮项（全部点选完时是最后点选的拼音），-1 表示没有 */
+    private var highlight = -1
+
     init {
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         hMargin = dp((if (landscape) prefs.keyHorizontalMarginLandscape else prefs.keyHorizontalMargin).getValue())
@@ -163,12 +166,19 @@ class T9Keyboard(
                     leftMargin = dp(8); rightMargin = dp(8)
                 })
             }
+            val selected = showingPinyin && index == highlight
             listLayout.addView(TextView(context).apply {
                 text = label
                 gravity = Gravity.CENTER
-                setTextColor(theme.keyTextColor)
+                setTextColor(if (selected) theme.genericActiveBackgroundColor else theme.keyTextColor)
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, if (showingPinyin) 17f else 20f)
-                background = pressHighlightDrawable(theme.keyPressHighlightColor)
+                if (selected) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                background = if (selected) InsetDrawable(
+                    GradientDrawable().apply {
+                        cornerRadius = dp(8f)
+                        setColor(theme.keyPressHighlightColor)
+                    }, dp(4), dp(3), dp(4), dp(3)
+                ) else pressHighlightDrawable(theme.keyPressHighlightColor)
                 setOnClickListener { v ->
                     InputFeedbacks.hapticFeedback(v)
                     InputFeedbacks.soundEffect(InputFeedbacks.SoundEffect.Standard)
@@ -176,13 +186,15 @@ class T9Keyboard(
                 }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, height))
         }
-        scrollView.scrollTo(0, 0)
+        val h = highlight
+        scrollView.post { scrollView.scrollTo(0, if (showingPinyin && h > 0) (h - 1).coerceAtLeast(0) * height else 0) }
     }
 
     private fun onItemClick(index: Int) {
         if (showingPinyin) {
             val pinyin = shownItems.getOrNull(index) ?: return
-            onAction(KeyAction.EricT9PinyinAction(pinyin))
+            if (index == highlight) return
+            onAction(KeyAction.EricT9PinyinAction(pinyin, shownItems))
         } else {
             val (_, commit) = idleSymbols.getOrNull(index) ?: return
             onAction(KeyAction.CommitAction(commit))
@@ -197,19 +209,19 @@ class T9Keyboard(
     }
 
     /**
-     * 由 [KeyboardWindow] 在预编辑变化时调用。[preedit] 是 Rime 的预编辑文字。
+     * 由 [KeyboardWindow] 在预编辑或候选变化时调用。[preedit] 是 Rime 的预编辑文字，
+     * [comments] 是当前候选的拼音注释（第一个候选对应的拼音排最前）。
      */
-    fun ericUpdateComposition(preedit: String) {
-        val code = EricT9.pendingCode(preedit)
-        if (code.isEmpty()) {
+    fun ericUpdateComposition(preedit: String, comments: List<String> = emptyList()) {
+        val column = EricT9.column(preedit, comments)
+        if (column == null) {
             showSymbols()
             return
         }
-        val run = EricT9.firstDigitRun(code)
-        val options = run?.let { EricT9.options(it.second) } ?: emptyList()
-        if (showingPinyin && options == shownItems) return
+        if (showingPinyin && column.items == shownItems && column.highlight == highlight) return
         showingPinyin = true
-        shownItems = options
+        shownItems = column.items
+        highlight = column.highlight
         renderItems()
     }
 

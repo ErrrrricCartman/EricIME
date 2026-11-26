@@ -196,6 +196,15 @@ sealed class SettingsRoute : Parcelable {
     @Serializable
     data object EricTools : SettingsRoute()
 
+    @Serializable
+    data object EricAi : SettingsRoute()
+
+    @Serializable
+    data object EricAiPrompts : SettingsRoute()
+
+    @Serializable
+    data object EricCells : SettingsRoute()
+
     companion object {
         fun createGraph(controller: NavController) = controller.createGraph(Index) {
             val ctx = controller.context
@@ -284,6 +293,15 @@ sealed class SettingsRoute : Parcelable {
             }
             fragment<org.fcitx.fcitx5.android.ui.main.settings.eric.ToolsFragment, EricTools> {
                 label = ctx.getString(R.string.eric_tools)
+            }
+            fragment<org.fcitx.fcitx5.android.ui.main.settings.eric.AiFragment, EricAi> {
+                label = ctx.getString(R.string.eric_ai_settings)
+            }
+            fragment<org.fcitx.fcitx5.android.ui.main.settings.eric.AiPromptsFragment, EricAiPrompts> {
+                label = "AI 指令"
+            }
+            fragment<org.fcitx.fcitx5.android.ui.main.settings.eric.CellsFragment, EricCells> {
+                label = "细胞词库"
             }
         }
     }

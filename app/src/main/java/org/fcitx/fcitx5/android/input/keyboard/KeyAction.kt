@@ -53,7 +53,7 @@ sealed class KeyAction {
     data class EricLanguageAction(val lang: String) : KeyAction()
 
     /** 9 键左侧筛选栏选中一个拼音 */
-    data class EricT9PinyinAction(val pinyin: String) : KeyAction()
+    data class EricT9PinyinAction(val pinyin: String, val column: List<String> = emptyList()) : KeyAction()
 
     /** 9 键的 1 键：输入中作分词符，没在输入时打开颜文字 */
     data object EricT9OneAction : KeyAction()

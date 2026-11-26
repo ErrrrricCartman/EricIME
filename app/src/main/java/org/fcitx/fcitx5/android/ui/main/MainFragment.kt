@@ -109,11 +109,25 @@ class MainFragment : PaddingPreferenceFragment() {
                     navigateWithAnim(SettingsRoute.EricCustomWords)
                 }
                 addPreference(
+                    R.string.eric_cells,
+                    R.string.eric_cells_summary,
+                    R.drawable.ic_baseline_library_books_24
+                ) {
+                    navigateWithAnim(SettingsRoute.EricCells)
+                }
+                addPreference(
                     R.string.eric_phrases,
                     R.string.eric_phrases_summary,
                     R.drawable.ic_baseline_library_books_24
                 ) {
                     navigateWithAnim(SettingsRoute.EricPhrases)
+                }
+                addPreference(
+                    R.string.eric_ai_settings,
+                    R.string.eric_ai_settings_summary,
+                    R.drawable.ic_baseline_keyboard_voice_24
+                ) {
+                    navigateWithAnim(SettingsRoute.EricAi)
                 }
                 addPreference(
                     R.string.eric_tools,

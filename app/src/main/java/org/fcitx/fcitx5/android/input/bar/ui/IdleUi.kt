@@ -68,8 +68,9 @@ class IdleUi(
     private val menuButtonRotation
         get() = 0f
 
-    val menuButton = ToolButton(ctx, R.drawable.ic_eric_logo, theme).apply {
-        ButtonsBarUi.ericTintToolButton(this, theme)
+    // v1.0：logo 换成 Eric 的头像（彩色，不着色）
+    val menuButton = ToolButton(ctx, R.drawable.ic_eric_avatar, theme).apply {
+        ericSetImage(R.drawable.ic_eric_avatar, 7)
         iconRotation = menuButtonRotation
     }
 
@@ -144,10 +145,12 @@ class IdleUi(
     }
 
     private fun updateMenuButtonIcon() {
-        menuButton.setIcon(
-            if (inPrivate) R.drawable.ic_view_private
-            else R.drawable.ic_eric_logo
-        )
+        if (inPrivate) {
+            menuButton.ericSetImage(R.drawable.ic_view_private, 10)
+            ButtonsBarUi.ericTintToolButton(menuButton, theme)
+        } else {
+            menuButton.ericSetImage(R.drawable.ic_eric_avatar, 7)
+        }
     }
 
     private fun updateMenuButtonContentDescription() {

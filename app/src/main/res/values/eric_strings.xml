@@ -87,4 +87,75 @@
     <string name="eric_number_row_summary">26 键字母上方加一行 1–0</string>
     <string name="eric_keyboard_size">键盘高度与边距</string>
     <string name="eric_keyboard_size_summary">在「虚拟键盘」设置里调整</string>
+
+    <!-- v0.3.1：剪贴板搜索 -->
+    <string name="eric_done">完成</string>
+    <string name="eric_clip_search_hint">搜索剪贴板</string>
+    <string name="eric_clip_search_none">没有找到匹配的条目</string>
+    <string name="eric_clip_search_count">%d 条</string>
+    <string name="eric_clip_search_filter">“%s” ✕</string>
+
+    <!-- v0.4 / v0.5 / v0.6：语音、AI、输入翻译 -->
+    <string name="eric_cancel">取消</string>
+    <string name="eric_copy">复制</string>
+    <string name="eric_copied">已复制</string>
+    <string name="eric_retry">重试</string>
+    <string name="eric_commit">上屏</string>
+    <string name="eric_ai">AI 写作</string>
+    <string name="eric_ai_title">AI 写作</string>
+    <string name="eric_ai_settings">AI 与语音</string>
+    <string name="eric_ai_settings_summary">提供商和 API Key、模型、用量与预算、AI 指令</string>
+    <string name="eric_ai_password">密码框里不能用语音和 AI</string>
+    <string name="eric_ai_incognito">无痕模式下语音和 AI 不可用</string>
+    <string name="eric_ai_net_off">联网已关闭：设置 → AI 与语音 → 联网</string>
+    <string name="eric_ai_no_key">还没有填 API Key，先到「AI 与语音」里设置</string>
+    <string name="eric_ai_clipboard_empty">剪贴板是空的：先复制对方的消息或要处理的文字</string>
+    <string name="eric_ai_no_text">没有可处理的文字：先打字或选中一段</string>
+    <string name="eric_ai_empty">没有返回内容，重试一下</string>
+    <string name="eric_ai_replace">替换</string>
+    <string name="eric_ai_insert">插入</string>
+    <string name="eric_ai_stale">输入框里的文字或光标变了，为了不写错位置，只能复制</string>
+    <string name="eric_ai_copy_only">这个 App 不能可靠地读出输入框的文字，结果只能复制</string>
+    <string name="eric_ai_thinking">生成中…</string>
+    <string name="eric_ai_privacy_lock">隐私锁</string>
+    <string name="eric_ai_privacy_on">隐私锁已打开：只走付费 Key</string>
+    <string name="eric_ai_privacy_off">隐私锁已关闭</string>
+    <string name="eric_ai_hint">选中文字只处理选中的部分，没选中时处理整个输入框；「回复」「提取信息」用剪贴板里最近一条。结果先预览，确认后才写回。</string>
+    <string name="eric_voice">语音</string>
+    <string name="eric_voice_listening">正在听 %1$d:%2$02d · 说完点「完成」或松开话筒</string>
+    <string name="eric_voice_processing">识别中…</string>
+    <string name="eric_voice_processing_hint">正在整理你说的话…</string>
+    <string name="eric_voice_cleaned">整理稿</string>
+    <string name="eric_voice_transcript">逐字稿</string>
+    <string name="eric_voice_rerecord">重新录</string>
+    <string name="eric_voice_empty">没听清，再说一次</string>
+    <string name="eric_voice_too_short">说话时间太短</string>
+    <string name="eric_voice_mic_failed">话筒打不开（可能被别的 App 占用）</string>
+    <string name="eric_voice_need_permission">需要录音权限：在弹出的窗口里允许，然后再按一次话筒</string>
+    <string name="eric_voice_permission_granted">已允许录音，回到输入框按话筒说话</string>
+    <string name="eric_voice_permission_denied">没有录音权限，语音输入不能用</string>
+    <string name="eric_translate">输入翻译</string>
+    <string name="eric_translate_hint">输入要译成%s的话</string>
+    <string name="eric_translate_auto">自动检测</string>
+    <string name="eric_translate_busy">翻译中…</string>
+    <string name="eric_translate_finishing">翻完就上屏…</string>
+    <string name="eric_translate_failed">翻译失败</string>
+    <string name="eric_translate_retry">%s（点这里重试）</string>
+    <string name="eric_translate_listening">在听…再点话筒结束</string>
+
+    <!-- v1.0：成对符号、无痕模式、备份 -->
+    <string name="eric_tools_edit">编辑</string>
+    <string name="eric_auto_pair">成对符号</string>
+    <string name="eric_auto_pair_summary">打（【「《“ 等左半边时自动补上右半边，光标停在中间；接着打右半边时直接跳过去</string>
+    <string name="eric_tools_privacy">隐私</string>
+    <string name="eric_incognito">无痕模式</string>
+    <string name="eric_incognito_summary">不写剪贴板历史、不记「最近选过的词」，语音和 AI 不可用；工具栏 logo 变成隐私图标。Rime 自身的词频学习仍会进行。键盘左上角功能菜单里也能开关</string>
+    <string name="eric_incognito_on">已打开无痕模式</string>
+    <string name="eric_incognito_off">已关闭无痕模式</string>
+    <string name="eric_tools_data">数据</string>
+    <string name="eric_backup">备份与恢复</string>
+    <string name="eric_backup_summary">在「高级」里导出 / 导入用户数据：词库、自定义词语、短语、AI 指令、剪贴板、设置都在一个 zip 里（API Key 不导出）</string>
+
+    <string name="eric_cells">细胞词库</string>
+    <string name="eric_cells_summary">导入搜狗 .scel 词库（计算机、游戏、地名、行业术语…）</string>
 </resources>
