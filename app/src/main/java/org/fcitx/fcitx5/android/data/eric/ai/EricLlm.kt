@@ -9,6 +9,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.Dns
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.fcitx.fcitx5.android.data.eric.ai.EricAi.Provider
 import org.fcitx.fcitx5.android.data.eric.ai.EricAi.Task
 import org.fcitx.fcitx5.android.data.eric.ai.EricAi.Tier
@@ -16,13 +21,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import timber.log.Timber
 import java.io.IOException
-import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.SocketTimeoutException
-import java.net.URL
 import java.net.UnknownHostException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
 class LlmRequest(
@@ -58,6 +64,28 @@ object EricLlm {
 
     private class HttpFail(val code: Int, val body: String) : Exception("HTTP $code")
 
+    private val JSON = "application/json; charset=utf-8".toMediaType()
+
+    /**
+     * 解析域名时 IPv4 地址排在前面：Google 对部分 IPv6 出口会误判地区，
+     * 返回 400「User location is not supported」，同一台机器走 IPv4 就正常。
+     * IPv4 连不上时 OkHttp 会自动接着试 IPv6。
+     */
+    private object Ipv4First : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            val all = Dns.SYSTEM.lookup(hostname)
+            return all.filterIsInstance<Inet4Address>() + all.filterNot { it is Inet4Address }
+        }
+    }
+
+    private val http by lazy {
+        OkHttpClient.Builder()
+            .dns(Ipv4First)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+
     /** 发 POST，按 SSE 逐个事件回调 data 内容 */
     private suspend fun sse(
         url: String,
@@ -65,45 +93,43 @@ object EricLlm {
         body: String,
         onEvent: suspend (String) -> Unit
     ) = withContext(Dispatchers.IO) {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            doOutput = true
-            connectTimeout = 15_000
-            readTimeout = 60_000
-            setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            setRequestProperty("Accept", "text/event-stream")
-            headers.forEach { (k, v) -> setRequestProperty(k, v) }
-        }
-        // 协程取消时断开连接，readLine 会立刻抛出
-        val handle = coroutineContext[Job]?.invokeOnCompletion { runCatching { conn.disconnect() } }
+        val request = Request.Builder()
+            .url(url)
+            .post(body.toRequestBody(JSON))
+            .header("Accept", "text/event-stream")
+            .apply { headers.forEach { (k, v) -> header(k, v) } }
+            .build()
+        val call = http.newCall(request)
+        // 协程取消时取消请求，readLine 会立刻抛出
+        val handle = coroutineContext[Job]?.invokeOnCompletion { call.cancel() }
         try {
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                val err = runCatching { conn.errorStream?.bufferedReader()?.readText() }.getOrNull().orEmpty()
-                throw HttpFail(code, err)
-            }
-            conn.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
-                val data = StringBuilder()
-                while (true) {
-                    coroutineContext.ensureActive()
-                    val line = r.readLine() ?: break
-                    when {
-                        line.startsWith("data:") -> {
-                            if (data.isNotEmpty()) data.append('\n')
-                            data.append(line.removePrefix("data:").trimStart())
-                        }
-                        line.isEmpty() -> if (data.isNotEmpty()) {
-                            onEvent(data.toString())
-                            data.clear()
+            call.execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val err = runCatching { resp.body?.string() }.getOrNull().orEmpty()
+                    throw HttpFail(resp.code, err)
+                }
+                val stream = resp.body?.byteStream() ?: throw IOException("响应为空")
+                stream.bufferedReader(Charsets.UTF_8).use { r ->
+                    val data = StringBuilder()
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val line = r.readLine() ?: break
+                        when {
+                            line.startsWith("data:") -> {
+                                if (data.isNotEmpty()) data.append('\n')
+                                data.append(line.removePrefix("data:").trimStart())
+                            }
+                            line.isEmpty() -> if (data.isNotEmpty()) {
+                                onEvent(data.toString())
+                                data.clear()
+                            }
                         }
                     }
+                    if (data.isNotEmpty()) onEvent(data.toString())
                 }
-                if (data.isNotEmpty()) onEvent(data.toString())
             }
         } finally {
             handle?.dispose()
-            conn.disconnect()
         }
     }
 
@@ -280,10 +306,14 @@ object EricLlm {
                         return geminiOnce(req, tier, key, onDelta, allowThinking = false)
                     }
                     if (msg.contains("API key", ignoreCase = true)) throw LlmException("API Key 无效（${tier.label} Key）")
+                    if (msg.contains("location is not supported", ignoreCase = true)) {
+                        throw LlmException("Google 判定当前网络所在地区不支持 Gemini，换个网络 / 代理，或改用百炼")
+                    }
                     throw LlmException("请求被拒绝：$msg")
                 }
                 401, 403 -> throw LlmException("API Key 无效或没有权限（${tier.label} Key，HTTP ${e.code}）")
-                404 -> throw LlmException("找不到模型 $model，检查设置里的模型名")
+                404 -> throw LlmException("找不到模型 $model，检查设置里的模型名（${errMessage(e.body)}）")
+                503 -> throw LlmException("模型 $model 现在太忙（Google 返回 503），稍后重试或在设置里换个模型")
                 in 500..599 -> throw LlmException("服务暂时不可用（HTTP ${e.code}），稍后重试")
                 else -> throw LlmException("请求失败（HTTP ${e.code}）：${errMessage(e.body)}")
             }
@@ -371,6 +401,9 @@ object EricLlm {
             }
         } catch (e: HttpFail) {
             val msg = errMessage(e.body)
+            if (e.code == 403 && (e.body.contains("AllocationQuota") || e.body.contains("FreeTierOnly"))) {
+                throw LlmException("模型 $model 的免费额度用完了（百炼控制台开着「仅使用免费额度」）。设置里换个模型，或去控制台充值 / 关掉这个开关")
+            }
             when (e.code) {
                 400 -> {
                     if (noThinking && msg.contains("thinking", ignoreCase = true)) {
@@ -378,7 +411,7 @@ object EricLlm {
                     }
                     throw LlmException("请求被拒绝：$msg")
                 }
-                401, 403 -> throw LlmException("百炼 API Key 无效或没有权限（HTTP ${e.code}）；注意 Key 要和 API 地址的地域对应")
+                401, 403 -> throw LlmException("百炼 API Key 无效或没有权限（HTTP ${e.code}）；注意 Key 要和 API 地址的地域对应。$msg")
                 404 -> throw LlmException("找不到模型 $model 或 API 地址不对")
                 429 -> throw LlmException("请求太频繁或额度不足（429）：$msg")
                 in 500..599 -> throw LlmException("服务暂时不可用（HTTP ${e.code}），稍后重试")

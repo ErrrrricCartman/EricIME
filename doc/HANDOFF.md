@@ -1,6 +1,6 @@
 # Eric输入法 交接文档（新对话必读）
 
-最后更新：2026-11-26 · v1.1 用户已测，除 AI 外全部通过（还没申请 API Key）；v1.2 已打包，等用户测试（见第 8 节）
+最后更新：2026-11-26 晚 · v1.2 已打包等用户测试（第 8 节）；Gemini 真实 Key 已拿到并在美国 VPS 上测通，App 改成优先走 IPv4（第 9 节）
 
 ## 1. 先读这几份
 
@@ -124,6 +124,14 @@ $env:ANDROID_USER_HOME="D:\Android\home"; $env:ANDROID_EMULATOR_HOME="D:\Android
 
 已打包 `D:\EricIME\release\v1.2\EricIME-v1.2-debug.apk`（腾讯词库去掉后 APK 从 94 MB 降到 86 MB，补丁版本 12 的部署在模拟器上约 11 秒）。测试用例 `doc/测试用例-v1.2.md`，实现要点在需求文档「v1.2 实现要点」。
 
+## 9. Gemini 真实 Key 调试（2026-11-26 晚，已提交）
+
+- **Key**：`D:\EricIME\secrets\gemini-key.txt` 第 2 行是付费 Key（仓库外，别回显）。AI Studio 从 2026 年起只发 `AQ.` 开头的新格式 Key，放 `x-goog-api-key` 头照常能用。
+- **模型**：`gemini-4-hydrogen`（默认值）真实存在，付费 Key 测通约 4 秒；`gemini-3.8-flash`、`gemini-3.5-flash-lite`、`gemini-3.5-transcribe` 也可用；`gemini-2.5-*` 对新用户返回 404。免费 Key 在高峰期所有模型都 503。
+- **地区限制**：这台电脑（公司网络）调 Google 接口一律 400「User location is not supported」，换 IPv4 也一样，所以本机和模拟器测不了真实 Gemini。用户的美国 VPS（地址在 Claude 记忆 api-keys-location 里，本机 SSH 密钥免密）走 IPv4 正常、走 IPv6 也报地区不支持。测试方法：把 Key 通过标准输入传过去（`grep ... | ssh <VPS> 'read -r K; curl -4 ...'`），别写进远端文件。`scripts/test_gemini.ps1` 是本机版测试脚本（列模型 + 发一句话）。
+- **代码改动**：`EricLlm.sse()` 从 HttpURLConnection 换成 OkHttp 4.12（`libs.okhttp`），自定义 DNS 让 IPv4 地址排前面，IPv4 连不上再试 IPv6；Gemini 报错加了「地区不支持」「503 太忙」的中文提示，404 带上 Google 原话。模拟服务器下「润色」流式正常；真实 Google 下的提示没在设备上看过。
+- **编译坑**：`build` 目录下的文件夹被设成了只读（原因不明），Gradle 需要删目录时报「Unable to delete directory / AccessDenied」。解决：清掉 `fcitx5-android` 下所有 `\build\` 目录的只读属性（PowerShell 遍历目录，`Attributes -band -bnot ReadOnly`）。
+
 ## 5. 已知注意事项
 
 - 用 PowerShell 的 `Set-Content -Encoding utf8` 会给文件加 BOM，改源码用编辑工具或 Python。
@@ -131,4 +139,5 @@ $env:ANDROID_USER_HOME="D:\Android\home"; $env:ANDROID_EMULATOR_HOME="D:\Android
 - `AutoScaleTextView`（候选文字）画字时不认颜色 span，颜色要直接 `setTextColor`。
 - 在 bash 的 heredoc 里写 Kotlin / Python 时，双反斜杠会被吃成一个：Kotlin 正则一律用原始字符串（三个双引号），带反斜杠的文档改动用编辑工具。
 - 用 PowerShell 工具跑构建时，如果 Gradle 守护进程是这次新起的，命令会一直不返回（守护进程继承了输出管道）。改用 bash 跑 `powershell.exe -File build.ps1 > 文件 2>&1`。
+- 编译报「Unable to delete directory」或 AccessDenied 时，先查 build 目录是不是只读（见第 9 节）。
 - 空格上屏第一个候选不会触发 Rime 的 select_notifier，所以 `eric_recent` 只记点选，这符合预期。
