@@ -25,7 +25,9 @@ object EricToolbar {
         Ai(R.drawable.ic_eric_ai, "AI 写作"),
         Cursor(R.drawable.ic_eric_cursor, "光标编辑"),
         Phrase(R.drawable.ic_eric_phrase, "常用语"),
-        Emoji(R.drawable.ic_eric_emoji, "表情")
+        Emoji(R.drawable.ic_eric_emoji, "表情"),
+        /** v1.2：剪贴板从功能菜单的固定项改成可放进常驻工具栏 */
+        Clipboard(R.drawable.ic_eric_clipboard, "剪贴板")
     }
 
     const val MIN = 4

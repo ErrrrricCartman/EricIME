@@ -245,8 +245,11 @@ object EricRime {
         if (prism != null) appendLine("    spelling_hints: 50")
     }
 
-    /** 补丁和短语文件格式的版本。改了生成规则就加一，升级后会重新生成并部署一次 */
-    private const val PATCH_VERSION = 11
+    /**
+     * 补丁和短语文件格式的版本。改了生成规则就加一，升级后会重新生成并部署一次。
+     * 12：v1.2 换成筛掉生僻词的词库（scripts/eric_filter_dicts.py），要重新编译词典
+     */
+    private const val PATCH_VERSION = 12
     private const val PREF_PATCH_VERSION = "patch_version"
 
     /** 启动时发现补丁要更新：fcitx 就绪后做一次完整部署（见 Fcitx.ericDeployMissingSchemas） */

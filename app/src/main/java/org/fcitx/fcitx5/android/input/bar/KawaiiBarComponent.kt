@@ -501,6 +501,9 @@ class KawaiiBarComponent : UniqueViewComponent<KawaiiBarComponent, FrameLayout>(
                 emojiButton.setOnClickListener {
                     windowManager.attachWindow(org.fcitx.fcitx5.android.input.eric.EricExpressionWindow())
                 }
+                clipboardButton.setOnClickListener {
+                    windowManager.attachWindow(ClipboardWindow())
+                }
             }
             clipboardUi.suggestionView.apply {
                 setOnClickListener {

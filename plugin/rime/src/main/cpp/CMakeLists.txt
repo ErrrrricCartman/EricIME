@@ -75,8 +75,9 @@ install(FILES
         DESTINATION "${FCITX_INSTALL_DATADIR}/rime-data/lua"
         COMPONENT prebuilt-assets
         )
+# v1.2：中文词库用 scripts/eric_filter_dicts.py 筛掉生僻词后的版本（eric/cn_dicts），代替雾凇原版
 install(DIRECTORY
-        "rime-ice/cn_dicts"
+        "eric/cn_dicts"
         "rime-ice/en_dicts"
         "rime-ice/lua"
         DESTINATION "${FCITX_INSTALL_DATADIR}/rime-data"

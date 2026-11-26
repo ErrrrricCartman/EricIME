@@ -71,6 +71,11 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
         contentDescription = ctx.getString(R.string.eric_emoji)
     }
 
+    /** v1.2：剪贴板 */
+    val clipboardButton = toolButton(R.drawable.ic_eric_clipboard).apply {
+        contentDescription = ctx.getString(R.string.clipboard)
+    }
+
     /** v1.1：常驻工具栏可定制（见 EricToolbar），按钮对象都在，只是放哪几个、什么顺序不同 */
     fun buttonFor(tool: EricToolbar.Tool): ToolButton = when (tool) {
         EricToolbar.Tool.Layout -> layoutButton
@@ -80,6 +85,7 @@ class ButtonsBarUi(override val ctx: Context, private val theme: Theme) : Ui {
         EricToolbar.Tool.Cursor -> cursorMoveButton
         EricToolbar.Tool.Phrase -> phraseButton
         EricToolbar.Tool.Emoji -> emojiButton
+        EricToolbar.Tool.Clipboard -> clipboardButton
     }
 
     fun applyTools(tools: List<EricToolbar.Tool> = EricToolbar.load()) {

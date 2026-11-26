@@ -1,6 +1,6 @@
 # Eric输入法 交接文档（新对话必读）
 
-最后更新：2026-11-26 · v1.1 已打包（v1.0 测试反馈的 5 个问题），等用户测试（见第 7 节）
+最后更新：2026-11-26 · v1.1 用户已测，除 AI 外全部通过（还没申请 API Key）；v1.2 已打包，等用户测试（见第 8 节）
 
 ## 1. 先读这几份
 
@@ -112,6 +112,17 @@ $env:ANDROID_USER_HOME="D:\Android\home"; $env:ANDROID_EMULATOR_HOME="D:\Android
 | 符号「常用」页按使用次数排序（之后追加） | `EricExpressionData.addSymbolUse` 记次数，打开面板时稳定排序；9 键左侧标点栏不变（用户确认） |
 
 调试 Rime 的 lua 小技巧：Rime 优先加载用户目录的 `lua/`，可以把改过的脚本 `adb push` 到 `/sdcard/Android/data/com.eric.ime.debug/files/data/rime/lua/`，`am force-stop com.eric.ime.debug` 后重新弹键盘即生效，不用重编（测完记得删掉，否则会盖住 APK 里的版本）。`log.error(...)` 的输出在 logcat 的 `rime.fcitx-rime` 标签。注意 `am force-stop` 后默认输入法会被系统换回 Gboard，要重新 `ime set`。
+
+## 8. v1.2（2026-11-26）
+
+用户测 v1.0、v1.1：除 AI 相关外全部通过（API Key 还没申请，AI 只用模拟服务器测过）。v1.1 已提交并推送（含符号常用页排序）。
+
+| 需求 | 状态 | 做法 |
+| --- | --- | --- |
+| 剪贴板也能放进常驻工具栏 | 已做，模拟器验证 | `EricToolbar.Tool.Clipboard`、`ButtonsBarUi.clipboardButton`、新图标 `ic_eric_clipboard`；功能菜单去掉原来的剪贴板固定项 |
+| 候选里生僻词太多（柑园、苷元、蛱蝶、笠贝…） | 已做，模拟器验证（hao'yuan、ji'bei 截图里的生僻词都没了） | `scripts/eric_filter_dicts.py` 筛出 `plugin/rime/src/main/cpp/eric/cn_dicts`（CMake 改装这份，雾凇子模块不动）：腾讯词库清空、base 删权重 < 100、含生僻字的词删掉；`PATCH_VERSION = 12`。改阈值后重跑脚本 |
+
+已打包 `D:\EricIME\release\v1.2\EricIME-v1.2-debug.apk`（腾讯词库去掉后 APK 从 94 MB 降到 86 MB，补丁版本 12 的部署在模拟器上约 11 秒）。测试用例 `doc/测试用例-v1.2.md`，实现要点在需求文档「v1.2 实现要点」。
 
 ## 5. 已知注意事项
 

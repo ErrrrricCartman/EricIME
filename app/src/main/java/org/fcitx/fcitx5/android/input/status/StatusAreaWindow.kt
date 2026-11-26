@@ -54,11 +54,7 @@ class StatusAreaWindow : InputWindow.ExtendedInputWindow<StatusAreaWindow>(),
 
     /** Eric输入法：无痕模式的开关状态会变，所以每次重新生成 */
     private val staticEntries get() = arrayOf(
-            StatusAreaEntry.Android(
-                context.getString(R.string.clipboard),
-                R.drawable.ic_clipboard,
-                StatusAreaEntry.Android.Type.Clipboard
-            ),
+            // Eric输入法 v1.2：剪贴板改成 EricToolbar.Tool.Clipboard（可放进常驻工具栏），不再是这里的固定项
             StatusAreaEntry.Android(
                 context.getString(R.string.theme),
                 R.drawable.ic_baseline_palette_24,
