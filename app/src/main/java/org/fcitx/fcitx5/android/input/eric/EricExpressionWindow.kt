@@ -93,6 +93,8 @@ class EricExpressionWindow(private var tab: Tab = Tab.Emoji) :
 
     private fun commit(text: String) {
         EricExpressionData.addRecent(tab, text)
+        // v1.1：符号页记使用次数，「常用」页下次打开时按次数排
+        if (tab == Tab.Symbol) EricExpressionData.addSymbolUse(text)
         commonKeyActionListener.listener.onKeyAction(KeyAction.CommitAction(text), KeyActionListener.Source.Keyboard)
     }
 

@@ -109,6 +109,7 @@ $env:ANDROID_USER_HOME="D:\Android\home"; $env:ANDROID_EMULATOR_HOME="D:\Android
 | 选了「赚你」后再点 qian 全乱 | 原因是连发退格时 Rime 第一下退格撤销了「赚你」。改成键盘用 F35 包住命令发给 `eric_t9edit.lua`，在 Rime 里直接改输入串 |
 | 剪贴板挡住工具栏 | 建议（剪贴板 / 验证码 / 撤销删除）改成工具栏上方单独一行，带 ✕ |
 | 功能菜单美化 + 定制工具栏 | `EricToolbar`（4–6 个，默认 6 个，常用语挪进菜单）、`EricFunctionPanel`（卡片网格 + 定制：⊖、长按拖动、恢复默认、保存，不保存丢弃） |
+| 符号「常用」页按使用次数排序（之后追加） | `EricExpressionData.addSymbolUse` 记次数，打开面板时稳定排序；9 键左侧标点栏不变（用户确认） |
 
 调试 Rime 的 lua 小技巧：Rime 优先加载用户目录的 `lua/`，可以把改过的脚本 `adb push` 到 `/sdcard/Android/data/com.eric.ime.debug/files/data/rime/lua/`，`am force-stop com.eric.ime.debug` 后重新弹键盘即生效，不用重编（测完记得删掉，否则会盖住 APK 里的版本）。`log.error(...)` 的输出在 logcat 的 `rime.fcitx-rime` 标签。注意 `am force-stop` 后默认输入法会被系统换回 Gboard，要重新 `ime set`。
 

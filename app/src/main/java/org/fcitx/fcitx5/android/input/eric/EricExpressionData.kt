@@ -84,9 +84,36 @@ object EricExpressionData {
     fun categories(tab: EricExpressionWindow.Tab): List<Pair<String, Array<String>>> = when (tab) {
         EricExpressionWindow.Tab.Emoji -> emoji
         EricExpressionWindow.Tab.Kaomoji -> kaomoji
-        // 符号分类和「常用」页的自定义内容沿用 v0.2 的 EricSymbols，每次打开都重新读取设置
+        // 符号分类和「常用」页的自定义内容沿用 v0.2 的 EricSymbols，每次打开都重新读取设置；
+        // v1.1：「常用」页按使用次数从多到少排，次数相同的保持设置里的顺序
         EricExpressionWindow.Tab.Symbol -> org.fcitx.fcitx5.android.input.picker.EricSymbols.categories()
-            .map { (cat, arr) -> cat.label to arr }
+            .mapIndexed { i, (cat, arr) -> cat.label to if (i == 0) sortByUse(arr) else arr }
+    }
+
+    /* ---------- v1.1：符号使用次数 ---------- */
+
+    private const val KEY_SYMBOL_COUNTS = "symbol_counts"
+
+    /** 符号 → 使用次数，存成「符号<SEP>次数」一行一个 */
+    private fun symbolCounts(): Map<String, Int> =
+        prefs.getString(KEY_SYMBOL_COUNTS, null).orEmpty().split('\n').mapNotNull { line ->
+            val parts = line.split(SEP)
+            if (parts.size != 2) null else parts[1].toIntOrNull()?.let { parts[0] to it }
+        }.toMap()
+
+    /** 从符号页上屏一次记一次；无痕模式不记 */
+    fun addSymbolUse(text: String) {
+        if (org.fcitx.fcitx5.android.data.eric.EricTools.incognito) return
+        val counts = symbolCounts().toMutableMap()
+        counts[text] = (counts[text] ?: 0) + 1
+        prefs.edit().putString(KEY_SYMBOL_COUNTS, counts.entries.joinToString("\n") { "${it.key}$SEP${it.value}" }).apply()
+    }
+
+    /** 稳定排序：用得多的在前，没用过的保持原顺序 */
+    private fun sortByUse(arr: Array<String>): Array<String> {
+        val counts = symbolCounts()
+        if (counts.isEmpty()) return arr
+        return arr.sortedByDescending { counts[it] ?: 0 }.toTypedArray()
     }
 
     private fun key(tab: EricExpressionWindow.Tab) = "recent_" + tab.name.lowercase()
