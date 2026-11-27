@@ -1,13 +1,13 @@
 # Eric输入法 交接文档（新对话必读）
 
-最后更新：2026-11-26 晚 · v1.2 已打包等用户测试（第 8 节）；Gemini 真实 Key 已拿到并在美国 VPS 上测通，App 改成优先走 IPv4（第 9 节）
+最后更新：2026-11-26 晚 · 新增独立小应用「验证码复制」（第 11 节）；v1.3（分词记忆、完全匹配优先）已打包等用户测试（第 10 节）；v1.2 见第 8 节；Gemini 真实 Key 已拿到并在美国 VPS 上测通，App 改成优先走 IPv4（第 9 节）
 
 ## 1. 先读这几份
 
 | 文件 | 内容 |
 | --- | --- |
 | `doc/需求与技术方案.md` | 需求和技术方案的主版本（只改本地文档，不改在线文档），版本计划在「版本开发计划」一节 |
-| `doc/测试用例-v0.1.md`、`doc/测试用例-v0.2.md`、`doc/测试用例-v0.3.md` | 每版交付时附的测试用例表，用户填结果后发回来 |
+| `doc/测试用例-v*.md`（v0.1 – v1.3） | 每版交付时附的测试用例表，用户填结果后发回来 |
 | `doc/images/v0.3-preview/` | v0.3 界面预览截图（已发布为预览页，见第 4 节） |
 
 用户习惯：所有回复用中文；每个版本完成后在 `doc/` 下给测试用例表。
@@ -131,6 +131,27 @@ $env:ANDROID_USER_HOME="D:\Android\home"; $env:ANDROID_EMULATOR_HOME="D:\Android
 - **地区限制**：这台电脑（公司网络）调 Google 接口一律 400「User location is not supported」，换 IPv4 也一样，所以本机和模拟器测不了真实 Gemini。用户的美国 VPS（地址在 Claude 记忆 api-keys-location 里，本机 SSH 密钥免密）走 IPv4 正常、走 IPv6 也报地区不支持。测试方法：把 Key 通过标准输入传过去（`grep ... | ssh <VPS> 'read -r K; curl -4 ...'`），别写进远端文件。`scripts/test_gemini.ps1` 是本机版测试脚本（列模型 + 发一句话）。
 - **代码改动**：`EricLlm.sse()` 从 HttpURLConnection 换成 OkHttp 4.12（`libs.okhttp`），自定义 DNS 让 IPv4 地址排前面，IPv4 连不上再试 IPv6；Gemini 报错加了「地区不支持」「503 太忙」的中文提示，404 带上 Google 原话。模拟服务器下「润色」流式正常；真实 Google 下的提示没在设备上看过。
 - **编译坑**：`build` 目录下的文件夹被设成了只读（原因不明），Gradle 需要删目录时报「Unable to delete directory / AccessDenied」。解决：清掉 `fcitx5-android` 下所有 `\build\` 目录的只读属性（PowerShell 遍历目录，`Attributes -band -bnot ReadOnly`）。
+
+## 10. v1.3（2026-11-26 晚，候选排序）
+
+用户提的两个问题，都改在 Rime 的 lua 过滤器里，模拟器验证过：`D:\EricIME\release\v1.3\EricIME-v1.3-debug.apk`，测试用例 `doc/测试用例-v1.3.md`，实现要点在需求文档「v1.3 实现要点」。未提交 git。
+
+| 需求 | 做法 |
+| --- | --- |
+| 分词记忆：7489426 选过「秋招」，下次先分成 qiu'zhao | `eric_recent.lua`：记录多存一列拼音；分几次点选拼出来的整段，上屏时也记一条（这版 librime-lua 没有 `composition:toSegments`，自己在 select_notifier 里记各段）；候选里找不到记下的词就补一个候选，注释用记下的拼音，9 键预编辑跟着变 |
+| 完全匹配优先：9 键 58948 首选成了「据系统」 | 新文件 `eric_exact.lua`：拿拼音注释和输入码比，分 exact / abbr / fuzzy；fuzzy 排到 exact 后面，abbr 只在有两音节以上完全匹配的词时才往后排（保住 94→中国、926943646→验证码、3→的）。26 键挂两次（`@mark` 在 corrector 清注释之前记类型）。`PATCH_VERSION = 13` |
+
+模拟器小坑：用 `adb shell input text` 打字会让 fcitx 切到「实体键盘 + 浮动候选」模式，之后软键盘不出来；用 `adb shell input touchscreen tap` 点一下输入框就恢复（普通 `input tap` 不行）。浮动候选模式倒是很方便快速看候选顺序。
+
+## 11. 独立小应用「验证码复制」（2026-11-26 晚）
+
+用户说他最想要的其实就是「收到短信自动复制验证码」，跟输入法无关，所以单独做了一个 APK。
+
+- 源码：`D:\EricIME\EricSmsCode`（独立 Gradle 工程，纯 Java，不依赖 androidx；**不在 git 里**）。包名 `com.eric.smscode`，minSdk 26，targetSdk 36。
+- 构建：`powershell -ExecutionPolicy Bypass -File D:\EricIME\EricSmsCode\build.ps1 :app:assembleDebug --offline`（约 12 秒）。用的是输入法工程同一套 Gradle 9.6.1 / AGP 9.4.1；根 `build.gradle.kts` 把 KGP 固定成本机缓存里有的 2.4.10（AGP 9 默认要 2.2.10，离线下不到），`buildToolsVersion = "36.1.0"`。
+- 原理：清单里注册 `SMS_RECEIVED` 广播（`RECEIVE_SMS` 权限）→ `CodeExtractor`（规则同 `EricOtp.extract`，距离改成按间隔算，关键词多了几个）→ `ClipboardManager.setPrimaryClip` 写系统剪贴板（不加敏感标记，免得输入法显示成圆点）→ 一条安静通知（IMPORTANCE_LOW，5 分钟自动消失，带「再复制一次」）。不存短信全文和验证码，只记最近一次的时间和号码。
+- 模拟器验证过：中文、英文（G-731045）、长短信、普通短信不覆盖、进程被杀后收到短信能被唤醒。发布在 `release\smscode-v1.0\EricSmsCode-v1.0-debug.apk`，测试用例 `doc/测试用例-验证码复制-v1.0.md`。
+- 真机风险：国产系统的「验证码安全保护」会拦第三方应用；Android 13+ 旁加载应用的短信权限可能要先「允许受限制的设置」。应用里有说明和「打开应用信息」按钮。
 
 ## 5. 已知注意事项
 

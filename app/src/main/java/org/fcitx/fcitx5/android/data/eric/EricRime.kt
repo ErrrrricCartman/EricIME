@@ -143,7 +143,11 @@ object EricRime {
                 appendLine("  \"speller/algebra/+\":")
                 rules.forEach { appendLine("    - \"$it\"") }
             }
+            // v1.3：雾凇的 corrector 会清掉拼音注释，所以先在最前面记下每个候选是不是完全匹配，
+            // 最后再排序（见 rime-data/lua/eric_exact.lua）
+            appendLine("  \"engine/filters/@before 0\": \"$EXACT_MARK\"")
             appendLine("  \"engine/filters/+\":")
+            appendLine("    - \"$EXACT_FILTER\"")
             appendLine("    - \"$RECENT_FILTER\"")
             appendLine("  \"engine/translators/+\":")
             appendLine("    - \"$PHRASE_TRANSLATOR\"")
@@ -166,6 +170,7 @@ object EricRime {
             // v1.1：拼音栏点选 / 删除键撤销点选在 Rime 里直接改输入串（放在最前面，先于 Rime 自己的退格处理）
             appendLine("  \"engine/processors/@before 0\": \"$T9_EDIT\"")
             appendLine("  \"engine/filters/+\":")
+            appendLine("    - \"$EXACT_FILTER\"")
             appendLine("    - \"$RECENT_FILTER\"")
             appendLine("    - \"$T9_ORDER\"")
             appendLine("  \"engine/translators/+\":")
@@ -186,6 +191,10 @@ object EricRime {
 
     /** v1.1：9 键拼音栏点选 / 撤销（rime-data/lua/eric_t9edit.lua），键盘用 F35 包住命令发过来 */
     private const val T9_EDIT = "lua_processor@*eric_t9edit"
+
+    /** v1.3：完全匹配的候选排在模糊音 / 纠错 / 补全前面，见 rime-data/lua/eric_exact.lua */
+    private const val EXACT_FILTER = "lua_filter@*eric_exact"
+    private const val EXACT_MARK = "lua_filter@*eric_exact@mark"
 
     /** v1.1：第一个候选和拼音栏第一项一致（按一个 3 先出 d 的字），见 rime-data/lua/eric_t9order.lua */
     private const val T9_ORDER = "lua_filter@*eric_t9order"
@@ -248,8 +257,9 @@ object EricRime {
     /**
      * 补丁和短语文件格式的版本。改了生成规则就加一，升级后会重新生成并部署一次。
      * 12：v1.2 换成筛掉生僻词的词库（scripts/eric_filter_dicts.py），要重新编译词典
+     * 13：v1.3 加了 eric_exact 过滤器（完全匹配优先）
      */
-    private const val PATCH_VERSION = 12
+    private const val PATCH_VERSION = 13
     private const val PREF_PATCH_VERSION = "patch_version"
 
     /** 启动时发现补丁要更新：fcitx 就绪后做一次完整部署（见 Fcitx.ericDeployMissingSchemas） */

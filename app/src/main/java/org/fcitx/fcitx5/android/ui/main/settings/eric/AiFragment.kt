@@ -78,10 +78,12 @@ class AiFragment : PaddingPreferenceFragment() {
         secret: Boolean = false,
         numeric: Boolean = false,
         hint: String? = null,
+        id: String = title,
         onSave: (String) -> Unit
     ) = EditTextPreference(requireContext()).apply {
-        // 对话框类的设置项必须有 key（弹框时按 key 找回这一项）
-        key = "eric_ai_" + title
+        // 对话框类的设置项必须有 key（弹框时按 key 找回这一项），而且全页唯一：
+        // Gemini 和百炼都有「API 地址」「语音用的模型」，重名时弹框会找到另一个（隐藏的）那项
+        key = "eric_ai_" + id
         isIconSpaceReserved = false
         isSingleLineTitle = false
         isPersistent = false
@@ -201,11 +203,11 @@ class AiFragment : PaddingPreferenceFragment() {
             openaiCat.addPreference(text("API Key", { EricSecrets.get(EricSecrets.OPENAI) }, "未填写", secret = true) {
                 EricSecrets.set(EricSecrets.OPENAI, it)
             })
-            openaiCat.addPreference(text("API 地址", { EricAi.openaiBase }, EricAi.DEFAULT_OPENAI_BASE,
+            openaiCat.addPreference(text("API 地址", { EricAi.openaiBase }, EricAi.DEFAULT_OPENAI_BASE, id = "openai_base",
                 hint = "Key 要和地址的地域对应。北京地域也可以用 https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1") {
                 EricAi.openaiBase = it
             })
-            openaiCat.addPreference(text("语音用的模型", { EricAi.openaiVoiceModel }, EricAi.DEFAULT_OPENAI_VOICE) { EricAi.openaiVoiceModel = it })
+            openaiCat.addPreference(text("语音用的模型", { EricAi.openaiVoiceModel }, EricAi.DEFAULT_OPENAI_VOICE, id = "openai_voice_model") { EricAi.openaiVoiceModel = it })
             openaiCat.addPreference(text("改写、翻译用的模型", { EricAi.openaiTextModel }, EricAi.DEFAULT_OPENAI_TEXT) { EricAi.openaiTextModel = it })
             openaiCat.addPreference(text("生成、续写用的模型", { EricAi.openaiGenerateModel }, EricAi.DEFAULT_OPENAI_GENERATE) { EricAi.openaiGenerateModel = it })
             openaiCat.addPreference(switch("关闭思考", "发 enable_thinking=false；模型不支持时自动去掉", EricAi.openaiNoThinking) {

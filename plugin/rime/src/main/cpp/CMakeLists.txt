@@ -72,6 +72,8 @@ install(FILES
         # v1.1：9 键拼音点选 / 撤销、首个候选和拼音栏一致
         "eric/eric_t9edit.lua"
         "eric/eric_t9order.lua"
+        # v1.3：完全匹配的候选排在模糊音 / 纠错 / 补全前面
+        "eric/eric_exact.lua"
         DESTINATION "${FCITX_INSTALL_DATADIR}/rime-data/lua"
         COMPONENT prebuilt-assets
         )
