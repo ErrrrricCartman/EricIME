@@ -134,7 +134,7 @@ $env:ANDROID_USER_HOME="D:\Android\home"; $env:ANDROID_EMULATOR_HOME="D:\Android
 
 ## 10. v1.3（2026-11-26 晚，候选排序）
 
-用户提的两个问题，都改在 Rime 的 lua 过滤器里，模拟器验证过：`D:\EricIME\release\v1.3\EricIME-v1.3-debug.apk`，测试用例 `doc/测试用例-v1.3.md`，实现要点在需求文档「v1.3 实现要点」。未提交 git。
+用户提的两个问题，都改在 Rime 的 lua 过滤器里，模拟器验证过：`D:\EricIME\release\v1.3\EricIME-v1.3-debug.apk`，测试用例 `doc/测试用例-v1.3.md`，实现要点在需求文档「v1.3 实现要点」。已提交并推送（844c00da）。
 
 | 需求 | 做法 |
 | --- | --- |
